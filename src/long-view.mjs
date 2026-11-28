@@ -1,4 +1,5 @@
 /** Independent long TODO list for the desktop right pane / mobile second page. */
+import {groupTitle,attachTree} from "./children.mjs";
 import { element } from "./planner-view.mjs";
 import { color, localDate } from "./model.mjs";
 import { recentCutoff } from "./long-store.mjs";
@@ -22,7 +23,7 @@ function card(r, onEdit, onToggle) {
   const body = element("button", "", "long-card-body");
   body.type = "button";
   body.onclick = () => onEdit(item, r);
-  body.append(element("strong", item.title));
+  body.append(element("strong", groupTitle(item)));
   if (item.notes) body.append(element("span", item.notes, "card-note"));
   const meta = element("div", "", "long-meta");
   if (item.done)
@@ -51,6 +52,7 @@ function card(r, onEdit, onToggle) {
   if (r.conflict) meta.append(element("span", "版本冲突", "due-soon"));
   body.append(meta);
   row.append(check, body);
+  attachTree(body,r,onEdit,onToggle);
   return row;
 }
 export function longTodoList({
@@ -67,7 +69,7 @@ export function longTodoList({
     (r) =>
       !r.deleted &&
       (!query ||
-        (r.item.title + " " + (r.item.notes || ""))
+        JSON.stringify(r.item)
           .toLowerCase()
           .includes(query)),
   );

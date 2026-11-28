@@ -134,6 +134,21 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
       w.getComputedStyle(input("start").parentElement).display,
       "none",
     );
+    const group=$(".child-group");
+    group.open=true;
+    const addChild=group.querySelector('button');
+    addChild.click();addChild.click();
+    const childRows=[...group.querySelectorAll('.child-row')];
+    childRows[0].querySelector('input[type=text]').value='读材料';
+    childRows[1].querySelector('input[type=text]').value='讨论';
+    const type=childRows[1].querySelector('select');
+    type.value='schedule';type.dispatchEvent(new w.Event('change'));
+    childRows[0].querySelector('input[type=checkbox]').click();
+    assert.equal(input('done').checked,false);
+    childRows[1].querySelector('input[type=checkbox]').click();
+    assert.equal(input('done').checked,true);
+    input('done').click();
+    assert.ok(childRows.every(row=>!row.querySelector('input[type=checkbox]').checked));
     await submit("无时间TODO");
     assert.equal(w.document.querySelectorAll(".todo").length, 1);
     assert.equal(w.document.querySelectorAll(".event").length, 1);
@@ -196,7 +211,32 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
     assert.equal(input("date").disabled, true);
     assert.equal(input("ddl").required, false);
     input("notes").value = "长期备注";
+    $(".child-group").open=true;
+    $(".child-group > button").click();
+    for (const title of ["准备","实验","记录","提交"]) {
+      const node=[...w.document.querySelectorAll(".edit-node")].at(-1);
+      node.querySelector(".child-row input[type=text]").value=title;
+      if (title!=="提交") node.querySelector(":scope > button").click();
+      else node.querySelector("textarea").value="第四层备注";
+    }
     await submit("长期目标");
+    async function openPath(scope) {
+      for(let i=0;i<4;i++) {
+        await until(()=>w.document.querySelectorAll(scope+" .task-branch").length>i);
+        w.document.querySelectorAll(scope+" .task-branch")[i].open=true;
+      }
+      await until(()=>w.document.querySelectorAll(scope+" .node-title").length===4);
+    }
+    await openPath(".long-card");
+    assert.match($(".long-card").textContent,/第四层备注/);
+    [...w.document.querySelectorAll(".long-card .node-title")].at(-1).click();
+    assert.equal($(".child-group").open,true);
+    assert.equal(w.document.querySelectorAll(".edit-node[open]").length,4);
+    $("#cancel").click();
+    [...w.document.querySelectorAll(".long-card .node-line input")].at(-1).click();
+    await until(()=>$("#long-badge").textContent==="0");
+    $(".long-completed .check-toggle").click();
+    await until(()=>$("#long-badge").textContent==="1");
     assert.equal(w.document.querySelectorAll(".long-card").length, 1);
     assert.equal($("#long-badge").textContent, "1");
     assert.match($(".long-group:nth-of-type(2)").textContent, /长期目标/);

@@ -11,8 +11,11 @@ import {
   hasActiveWrites,
   freeze,
 } from "./store.mjs";
-import { synchronize, hasPendingChanges } from "./sync.mjs";
+import { synchronize, remoteChanged, hasPendingChanges } from "./sync.mjs";
 import { createExitController } from "./exit.mjs";
+import { installSidebarWidth } from "./sidebar-width.mjs";
+import { childEditor, completeGroup, toggleBranch } from './children.mjs';
+import { petSnapshot, executePetCommand } from './pet-model.mjs';
 import { itemFromForm } from "./item-form.mjs";
 import { longTodoList } from "./long-view.mjs";
 import { applyPersona, personaPicker, normalizePersona } from "./personas.mjs";
@@ -32,6 +35,7 @@ import {
   sidebarSummary,
 } from "./planner-view.mjs";
 const $ = (id) => document.getElementById(id);
+installSidebarWidth(document.querySelector('.planner-layout'),$('long-width-grip'),$('long-pane'));
 function focusToday() {
   const day = document.querySelector(".date-choice.selected");
   if (day)
@@ -52,6 +56,7 @@ let settings = {},
   locked = false,
   page = "daily",
   completedOpen = false;
+let readChildren;
 let initialized = false,
   pendingActions = 0,
   renderedDay = localDate();
@@ -104,6 +109,7 @@ function editor(
     location: "",
   },
   r = null,
+  focusPath = [],
 ) {
   editing = r;
   dialog(r ? "编辑事项" : "新建事项", "item");
@@ -167,10 +173,11 @@ function editor(
       start.value = end.value = "";
     }
   };
-  entryType.onchange = updateType;
+  entryType.onchange = () => { updateType();readChildren.refresh(); };
   updateType();
   field("important", "重要", item.important, "checkbox");
-  field("done", "已完成", item.done, "checkbox");
+  const done = field("done", "已完成", item.done, "checkbox");
+  readChildren = childEditor($("fields"), item.children, done, ()=>entryType.value, focusPath);
   if (!r) {
     const repeat = field("repeat", "每周重复次数（1–52）", 1, "number");
     repeat.min = 1;
@@ -248,6 +255,7 @@ function closeMenu() {
   $("menu").setAttribute("aria-expanded", "false");
 }
 function render() {
+  publishPanel();
   petConnection.publish();
   renderedDay = localDate();
   const all = records(),
@@ -308,11 +316,13 @@ function render() {
         start: timed ? "09:00" : "",
         end: timed ? "10:00" : "",
       }),
-    onToggle: async (r) => {
+    onToggle: async (r, path) => {
       if (locked || pendingActions) return;
       pendingActions++;
       try {
-        await save({ ...r.item, done: !r.item.done }, r);
+        const current=records().find(row=>row.id===r.id && !row.deleted);
+        if(!current || current.versions.map(v=>v.id).join()!==r.versions.map(v=>v.id).join()) throw Error('事项刚刚发生变化，请刷新后再试');
+        await save(path ? toggleBranch(r.item,path) : completeGroup(r.item,!r.item.done),r);
         render();
         status("完成状态已保存");
       } catch (e) {
@@ -394,6 +404,8 @@ $("form").onsubmit = async (e) => {
         await importLongHeads(longHeads);
     } else if (mode === "item") {
       const i = itemFromForm(f);
+      const children=readChildren();
+      if(children.length) { i.children=children; i.done=children.every(child=>child.done); }
       const repeat =
         editing || i.kind === "longtodo" ? 1 : Number(f.get("repeat") || 1);
       if (!Number.isInteger(repeat) || repeat < 1 || repeat > 52)
@@ -530,12 +542,12 @@ $("appearance").onclick = () => {
   }
   $("fields").append(text('p', '人物素材：16Personalities / NERIS Analytics Limited；日程组合图标来自本地 J 人形象设计包。'));
 };
-async function sync(push = true, throwOnFailure = false) {
+async function sync(push = true, throwOnFailure = false, silent = false) {
   if (locked) throw Error("正在同步，请稍候");
   locked = true;
   petConnection.publish();
   $("sync").disabled = true;
-  $("sync-overlay").hidden = false;
+  $("sync-overlay").hidden = silent;
   $("sync-progress-title").textContent = push
     ? "正在与云端同步"
     : "正在更新日程";
@@ -565,6 +577,40 @@ async function sync(push = true, throwOnFailure = false) {
     $("sync-overlay").hidden = true;
     document.body.removeAttribute("aria-busy");
   }
+}
+function panelBusy() {
+  return !initialized || locked || !!pendingActions || hasActiveWrites() || $("dialog").open || document.body.inert;
+}
+function publishPanel() {
+  if(window.AndroidNative && initialized)
+    call('panelSnapshot',petSnapshot(records(),appearance.persona,panelBusy())).catch(e=>status(e.message));
+}
+if(window.AndroidNative) {
+  window.androidPanelRefresh=publishPanel;
+  window.androidBackgroundPull=async()=>{
+    if(panelBusy() || !settings.url) { publishPanel(); return; }
+    locked=true;
+    try {
+      if(await remoteChanged(settings)) {
+        locked=false;
+        await sync(false,true,true);
+      }
+    } catch(e) { status('后台更新稍后重试：'+e.message); }
+    finally { locked=false;publishPanel(); }
+  };
+  window.androidPanelToggle=async command=>{
+    let error='';
+    try {
+      if(panelBusy()) throw Error('请先完成当前编辑或同步');
+      pendingActions++;
+      try { await executePetCommand(command,{getRows:records,save,isBusy:()=>false});render(); }
+      finally { pendingActions--; }
+    } catch(e) {error=e.message;}
+    publishPanel();await call('panelResult',error);
+  };
+  const panelButton=text('button','通知清单设置');
+  panelButton.onclick=()=>call('panelSettings').catch(e=>status(e.message));
+  document.querySelector('.tools').append(panelButton);
 }
 $("sync").onclick = () => sync();
 window.addEventListener('sync-progress', e => {
@@ -705,10 +751,12 @@ $("help").onclick = () => {
     "长期TODO包含内容、可选DDL和备注。有DDL的未完成事项按截止日期排序，无DDL的独立显示。已完成默认折叠，仅显示按完成时间计算的近7天；更早记录按月份保留在仓库中，并包含在完整备份里。点击正文编辑，点击方框完成或恢复。",
     "上方为有时间范围的日程，下方为只有日期的TODO。每个日期的“＋日程”和“＋TODO”分别创建对应类型；表单内也可切换。日程必须填写开始与结束时间；TODO没有时间输入框。双击日程空白区域也可新增日程。",
     "已完成的日程和TODO一律浅绿（包括当天及提前完成）。未完成日程按本地日期与结束时间判断，结束时间已到则浅灰；无时间TODO在日期过去后浅灰。其余普通浅黄、重要浅红。不再单独给课程染色。启动、每分钟及切回应用时刷新颜色；日程和TODO前的方框都可直接勾选。",
+    "在编辑事项中展开子项，可添加子日程和子 TODO。日期可跟随父项，也可单独指定。所有子项完成后父项自动完成，勾选或取消父项会一起更新子项。",
+    "安卓通知栏可以打开今日和长期清单。允许通知后返回桌面，联网时约每十五分钟检查云端分支。可在通知清单设置关闭，或点退出程序结束。",
     "重复次数按每周一次展开，后续每个实例独立编辑。删除后不提供逐项恢复；同步保留最小删除标记，防止其他设备重新带回已删事项。",
     "在设置输入同一个私有Git仓库、分支、用户名和访问令牌。每台设备的凭据本地加密，不上传；请只给令牌必要的仓库权限。",
     "启动时先保存本机尚未提交的数据，再拉取；点击“与云端同步”提交→拉取/合并→推送。离线失败不会清除本地数据。",
-    "桌宠开启时，关闭桌面主窗口仅收起界面；通过托盘或工具中的“退出程序”完全退出。完全退出或按安卓返回键时，会检查未提交和已提交但未上传的更改。可选择同步后退出，或直接退出。同步失败会再次确认，不会默默丢失数据。安卓系统强制结束/划掉后台任务时无法弹窗，请先主动同步。",
+    "桌宠开启时，关闭桌面主窗口仅收起界面；通过托盘或工具中的“退出程序”完全退出。完全退出时，会检查未提交和已提交但未上传的更改。可选择同步后退出，或直接退出。同步失败会再次确认，不会默默丢失数据。安卓系统强制结束/划掉后台任务时无法弹窗，请先主动同步。",
     "多端同时编辑同一事项会产生冲突，点击冲突查看各版本并选择。同步失败请检查网络、令牌权限和分支。不会强制推送或重置数据。",
     "请定期导出备份。日程仓库不是加密仓库，仓库管理员和服务商可能读取日程；不要存储密码等秘密。",
     "Windows数据在用户应用数据目录，安卓数据在应用内部存储。卸载前导出备份；安卓安装新版本需相同签名。桌面版桌宠运行期间提供无声提醒；安卓未增加系统闹钟。",
@@ -741,6 +789,7 @@ $("help").onclick = () => {
     status(e.message);
   } finally {
     initialized = true;
+    publishPanel();
     petConnection.publish();
   }
 })();

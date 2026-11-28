@@ -1,3 +1,4 @@
+import {groupTitle,attachTree} from "./children.mjs";
 import { localDate, shift, color, lanes } from "./model.mjs";
 import { splitter } from './splitter.mjs';
 import { timeScale, clock, resizeRange } from './time-scale.mjs';
@@ -78,9 +79,10 @@ function todoCard(r, onEdit, onToggle) {
   check.setAttribute("aria-label", i.done ? "标记未完成" : "标记完成");
   check.setAttribute("aria-pressed", String(!!i.done));
   const body = action("", () => onEdit(i, r), "todo-body");
-  body.append(element("strong", i.title));
+  body.append(element("strong", groupTitle(i)));
   if (i.notes) body.append(element("span", i.notes, "card-note"));
   card.append(check, body);
+  attachTree(body,r,onEdit,onToggle);
   if (i.important) card.append(element("span", "!", "priority-mark"));
   return card;
 }
@@ -105,11 +107,12 @@ function eventCard(r, onEdit, onToggle) {
   const body = action("", () => onEdit(i, r), "event-body");
   body.append(
     element("span", i.start + " – " + i.end, "event-time"),
-    element("strong", i.title),
+    element("strong", groupTitle(i)),
   );
   if (i.location) body.append(element("span", i.location, "event-location"));
   if (i.notes) body.append(element("span", i.notes, "card-note"));
   card.append(check, body);
+  attachTree(body,r,onEdit,onToggle);
   card.title = [i.title, i.start + "–" + i.end, i.location, i.notes]
     .filter(Boolean)
     .join("\n");

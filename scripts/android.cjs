@@ -5,7 +5,9 @@ const fs = require("fs"),
   crypto = require("crypto");
 const base = process.cwd(),
   sdk = process.env.ANDROID_HOME || "E:/AndroidSdk",
-  java = process.env.JAVA_HOME || "E:/Android Studio/jbr",
+  java = [process.env.JAVA_HOME, "E:/AndroidStudio/jbr", "E:/Android Studio/jbr"].find(
+    home=>home && fs.existsSync(path.join(home,"bin/javac.exe"))
+  ) || "E:/AndroidStudio/jbr",
   tools = path.join(sdk, "build-tools/36.1.0"),
   jar = path.join(sdk, "platforms/android-36.1/android.jar"),
   build = fs.mkdtempSync(path.join(require("os").tmpdir(), "jcalendar-build-"));
@@ -64,7 +66,7 @@ run(path.join(java, "bin/javac.exe"), [
   jar,
   "-d",
   path.join(build, "classes"),
-  path.join(base, "android/src/cn/goesm/jcalendar/MainActivity.java"),
+  ...['MainActivity','PanelService','QuickPanel'].map(name=>path.join(base,'android/src/cn/goesm/jcalendar',name+'.java')),
 ]);
 const classes = [];
 function walk(p) {

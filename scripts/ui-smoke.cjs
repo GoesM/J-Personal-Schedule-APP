@@ -297,6 +297,16 @@ app.whenReady().then(async () => {
       win.setContentSize(width,900);
       await win.loadURL('http://127.0.0.1:4173');
       await pause(350);
+      if(width>=760) {
+        const divider=await win.webContents.executeJavaScript(`(()=>{const d=document.querySelector('#long-width-grip');const r=d.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),w:document.querySelector('#long-pane').getBoundingClientRect().width}})()`);
+        win.webContents.sendInputEvent({type:'mouseMove',x:divider.x,y:divider.y});await pause(50);
+        win.webContents.sendInputEvent({type:'mouseDown',x:divider.x,y:divider.y,button:'left',clickCount:1});await pause(50);
+        win.webContents.sendInputEvent({type:'mouseMove',x:divider.x-60,y:divider.y,button:'left'});await pause(50);
+        win.webContents.sendInputEvent({type:'mouseUp',x:divider.x-60,y:divider.y,button:'left',clickCount:1});await pause(50);
+        const w=await win.webContents.executeJavaScript("document.querySelector('#long-pane').getBoundingClientRect().width");
+        assert.ok(Math.abs(w-divider.w-60)<2,'Sidebar follows pointer');
+        console.log('SIDEBAR_WIDTH_PASS', divider.w,w);
+      }
       const grip=await win.webContents.executeJavaScript(`(() => {const e=document.querySelector('.pane-splitter');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),ratio:Number(e.getAttribute('aria-valuenow'))};})()`);
       win.webContents.sendInputEvent({type:'mouseMove',x:grip.x,y:grip.y});
       await pause(60);

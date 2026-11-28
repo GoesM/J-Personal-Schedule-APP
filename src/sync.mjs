@@ -63,6 +63,21 @@ const http = {
     return { ...r, body: [from64(r.body)] };
   },
 };
+// A background poll only reads refs when the branch and checkout are current.
+export async function remoteChanged(settings) {
+  const branch=settings.branch||'main';
+  let tracking;
+  try {
+    try { if(await fs.promises.readFile('/sync-checkout','utf8')==='pending') return true; }
+    catch(e) { if(e.code!=='ENOENT') throw e; }
+    tracking=await git.resolveRef({fs,dir,ref:'refs/remotes/origin/'+branch});
+  } catch(e) { if(e.code==='NotFoundError'||e.code==='ENOENT') return true; throw e; }
+  const ref='refs/heads/'+branch;
+  const refs=await git.listServerRefs({http,url:settings.url,prefix:ref,
+    onAuth:()=>({username:settings.user||'GoesM',password:settings.token||''})});
+  return refs.find(entry=>entry.ref===ref)?.oid!==tracking;
+}
+
 export async function synchronize(settings, push = true) {
   if (busy) throw Error("正在同步，请稍候");
   if (!settings.url) throw Error("请先在设置中填写仓库地址");

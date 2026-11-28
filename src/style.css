@@ -1781,3 +1781,35 @@ body[data-view="week"] .date-choice {
 
 /* Empty clock ranges are a quiet break, not a row of content. */
 .idle-gap, .idle-gap:hover { height:6px; padding:0; border:0; background:linear-gradient(to bottom,transparent 2px,#d6e4e0 2px,#d6e4e0 3px,transparent 3px); }
+
+.child-group {border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.child-group summary {cursor:pointer;color:var(--teal)}
+.child-row {display:grid;grid-template-columns:auto minmax(60px,1fr) auto auto;gap:5px;align-items:center;margin:8px 0}
+.child-row input,.child-row select,.child-row button {min-width:0;max-width:100%;padding:6px}
+.child-row input[type=checkbox] {width:18px;height:18px}
+.child-times {grid-column:2/-1;display:flex;align-items:center;gap:6px}
+.child-times[hidden]{display:none}
+
+.child-times {flex-wrap:wrap}.child-times input {flex:1 1 74px}.child-group summary {padding:6px 0}
+#long-width-grip{display:none}
+@media(min-width:760px){
+ .planner-layout{grid-template-columns:minmax(0,1fr) 12px var(--long-width,298px);column-gap:3px}
+ #long-width-grip{display:grid;place-items:center;cursor:col-resize;touch-action:none}
+ #long-width-grip::after{content:"";width:3px;height:42px;border-radius:3px;background:#b7c9c5}
+ #long-width-grip:hover::after,#long-width-grip:focus-visible::after{background:var(--teal)}
+}
+.tree-card-content {flex:1; min-width:0; max-width:100%}
+.tree-card-content > button{width:100%}
+.event .tree-card-content{height:100%;overflow:auto;scrollbar-width:thin}
+.task-branch {margin-top:4px;font-size:12px;text-align:left;overflow-wrap:anywhere}
+.task-branch > summary,.edit-node > summary{cursor:pointer;color:var(--teal);padding:4px 0}
+.task-node{margin:3px 0;padding:4px 3px 4px 6px;border-left:2px solid #b0c7be;border-radius:3px}
+.node-line{display:flex;align-items:start;gap:4px}
+.node-line input{flex:none;margin:4px 0}
+.node-title{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;border:0;background:transparent;padding:2px}
+.node-meta{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.edit-node{margin:5px 0;padding:4px 6px;border-inline-start:2px solid var(--line)}
+.edit-branches{margin-left:4px}
+.child-attrs{margin:4px 0;font-size:13px}
+.child-attrs label,.child-attrs textarea,.child-attrs input[type=text]{display:block;width:100%;margin:5px 0}
+.child-attrs input[type=checkbox]{width:auto}

@@ -1,11 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="cn.goesm.jcalendar" android:versionCode="17" android:versionName="1.7.3">
+    package="cn.goesm.jcalendar" android:versionCode="20" android:versionName="1.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <application android:label="J人日程APP" android:icon="@mipmap/icon_istj"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name=".QuickPanel" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="cn.goesm.jcalendar.quick" android:launchMode="singleTask" android:theme="@android:style/Theme.Material.Light.Dialog.Alert"/>
+        <service android:name=".PanelService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-controlled interactive ongoing planner checklist"/>
+        </service>
+        <activity android:launchMode="singleTask" android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:enableOnBackInvokedCallback="false">
         </activity>

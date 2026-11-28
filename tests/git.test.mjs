@@ -221,7 +221,7 @@ test("无Node全局的浏览器Git产物：提交/拉取/推送与多端冲突",
     assert.match(await synchronize(config,false),/无需传输/);
     assert.equal(counts.http-baseline.http,1,'无变化只查询一次远端，不fetch/push');
     assert.equal(counts.batch-baseline.batch,0,'无变化不重载日程');
-    await store.save({ title: "初始", date: "2026-09-25" });
+    await store.save({ title: "初始", date: "2026-09-25", children:[{id:"qa",kind:"schedule",title:"讨论",start:"09:00",end:"10:00",done:false}] });
     assert.equal(await store.hasPendingChanges(config), true);
     // Startup commits/pulls but does not upload: a clean worktree can still be pending.
     await synchronize(config, false);
@@ -234,6 +234,9 @@ test("无Node全局的浏览器Git产物：提交/拉取/推送与多端冲突",
     rejectPush = false;
     await synchronize(config);
     assert.equal(await store.hasPendingChanges(config), false);
+    const polls=counts.http;
+    assert.equal(await store.remoteChanged(config),false);
+    assert.equal(counts.http-polls,1,'background poll checks the remote ref only');
     const initial = store.records()[0];
     // A failed post-checkout reload must not make a retry take the fast path.
     await fs.writeFile(path.join(tmp,device,'sync-checkout'),'pending');
@@ -252,9 +255,11 @@ test("无Node全局的浏览器Git产物：提交/拉取/推送与多端冲突",
     assert.equal(await store.hasPendingChanges(config), false);
     assert.equal(store.records().length, 2);
     const b = store.records().find((r) => r.id === initial.id);
+    assert.equal(b.item.children[0].end,"10:00");
     await store.save({ ...b.item, title: "B版本" }, b);
     device = "a";
     await store.load();
+    assert.equal(await store.remoteChanged(config),true);
     await store.save({ ...initial.item, title: "A版本" }, initial);
     await synchronize(config);
     device = "b";

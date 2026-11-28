@@ -22,7 +22,42 @@ import org.json.*;
 
 public class MainActivity extends Activity {
 
+  static MainActivity owner;
+  boolean visible;
+  private boolean ready;
   private WebView web;
+  void evaluate(String script) {if(!isDestroyed()) web.evaluateJavascript(script,null);}
+  private void startPanel(boolean ask) {
+    if (!ready || !visible || !PanelService.enabled(this)) return;
+    if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED) {
+      if(ask) {
+        getSharedPreferences("panel",0).edit().putBoolean("asked",true).apply();
+        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},72);
+      }
+      return;
+    }
+    if(getSystemService(NotificationManager.class).areNotificationsEnabled())
+      startForegroundService(new Intent(this,PanelService.class));
+  }
+  public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+    super.onRequestPermissionsResult(code,permissions,results);
+    if(code==72)startPanel(false);
+  }
+  protected void onResume(){super.onResume();visible=true;startPanel(false);}
+  protected void onPause(){visible=false;super.onPause();}
+  protected void onDestroy(){
+    if(owner==this){owner=null;stopService(new Intent(this,PanelService.class));PanelService.snapshot=new JSONObject();}
+    super.onDestroy();
+  }
+  private void panelSettings() {
+    boolean running=PanelService.active!=null;
+    new AlertDialog.Builder(this).setTitle("通知清单")
+      .setMessage(running?"通知栏可查看、勾选事项。后台联网时约每十五分钟检查一次更新。":"启用后可在通知栏勾选事项，并在后台检查更新。")
+      .setNegativeButton("取消",null).setPositiveButton(running?"关闭清单":"启用清单",(d,w)->{
+        getSharedPreferences("panel",0).edit().putBoolean("enabled",!running).apply();
+        if(running)stopService(new Intent(this,PanelService.class));else startPanel(true);
+      }).show();
+  }
   private File root;
   private ExecutorService queue = Executors.newSingleThreadExecutor();
   private ValueCallback<Uri[]> fileCallback;
@@ -51,6 +86,7 @@ public class MainActivity extends Activity {
 
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    owner=this;
     root = new File(getFilesDir(), "data");
     root.mkdirs();
     web = new WebView(this);
@@ -379,7 +415,15 @@ public class MainActivity extends Activity {
       case "saveSettings":
         saveSettings(a.getJSONObject(0));
         return null;
+      case "panelSnapshot":
+        JSONObject snapshot=a.getJSONObject(0);
+        runOnUiThread(()->PanelService.receive(snapshot));return null;
+      case "panelSettings":
+        runOnUiThread(()->panelSettings());return null;
+      case "panelResult":
+        runOnUiThread(()->{if(QuickPanel.current!=null)QuickPanel.current.result(p);});return null;
       case "ready":
+        runOnUiThread(()->{ready=true;startPanel(!getSharedPreferences("panel",0).getBoolean("asked",false));});
         return null;
       case "exit":
         runOnUiThread(() -> finish());
@@ -493,8 +537,13 @@ public class MainActivity extends Activity {
 
   public void onBackPressed() {
     web.evaluateJavascript(
-      "(function(){const d=document.getElementById('dialog');if(d&&d.open){d.close();return true;}if(document.body.classList.contains('menu-open')){document.body.classList.remove('menu-open');document.getElementById('menu').setAttribute('aria-expanded','false');return true;}if(window.jExitReady){window.dispatchEvent(new Event('native-exit-request'));return true;}return false;})()",
+      "(function(){const d=document.getElementById('dialog');if(d&&d.open){d.close();return true;}if(document.body.classList.contains('menu-open')){document.body.classList.remove('menu-open');document.getElementById('menu').setAttribute('aria-expanded','false');return true;}return false;})()",
       value -> {
+        if (!"true".equals(value) && ready) {
+          if(PanelService.active!=null) moveTaskToBack(true);
+          else evaluate("window.dispatchEvent(new Event('native-exit-request'))");
+          return;
+        }
         if (!"true".equals(value)) new AlertDialog.Builder(MainActivity.this)
           .setMessage(
             "暂时无法检查同步状态。是否直接退出？本地已保存的数据会保留。"

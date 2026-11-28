@@ -1,3 +1,4 @@
+import { completeGroup } from './children.mjs';
 import { localDate, color } from './model.mjs';
 export const revision = r => r.versions.map(v=>v.id).sort().join(':');
 export function petSnapshot(rows, persona, busy, now=new Date()) {
@@ -28,7 +29,7 @@ export async function executePetCommand(command,{getRows,save,isBusy,now=()=>new
     if(command.revision!==revision(row))throw Error('事项刚刚发生变化，请查看最新状态后重试');
     if(typeof command.done!=='boolean')throw Error('无效的完成状态');
     if(row.item.done===command.done)return;
-    return save({...row.item,done:command.done},row);
+    return save(completeGroup(row.item, command.done),row);
   }
   throw Error('不支持的桌宠操作');
 }
