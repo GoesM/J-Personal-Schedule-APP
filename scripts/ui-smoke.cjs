@@ -47,6 +47,60 @@ app.whenReady().then(async () => {
         await pause(30);
       }
       await pause(180);
+      // Exercise real form navigation and measure the active editor at each viewport.
+      const childLayout = await win.webContents.executeJavaScript(`(() => {
+        const $=s=>document.querySelector(s);
+        $('#add').click();
+        $('[name=title]').value='准备学期研究计划';
+        const kind=$('[name=entryType]');kind.value='longtodo';kind.dispatchEvent(new Event('change'));
+        $('.editor-switch button:last-child').click();
+        for (const title of ['整理已有材料','核对实验计划和评审时间','提交最终版本']) {
+          $('.sub-add').click();document.activeElement.value=title;
+        }
+        $('.sub-line input[type=checkbox]').click();
+        const middle=document.querySelectorAll('.sub-node')[1];
+        $('.sub-sort').click();
+        const up=middle.querySelector('.sub-step');
+        const hit=up.getBoundingClientRect();
+        if (document.elementFromPoint(hit.x+hit.width/2,hit.y+hit.height/2)!==up) throw Error('上移按钮无法点击');
+        up.click();
+        if ($('.sub-list').firstElementChild!==middle || !up.disabled) throw Error('上移顺序错误');
+        middle.querySelector('.sub-step:last-child').click();
+        $('.sub-sort').click();
+        middle.querySelector('.sub-details').click();
+        middle.querySelector('input[type=date]').value='2026-05-22';
+        middle.querySelector('input[type=date]').dispatchEvent(new Event('change'));
+        middle.querySelector('textarea').value='附上实验分工和设备安排';
+        const box=e=>e.getBoundingClientRect(), dialog=box($('#dialog')), footer=box($('#form footer'));
+        return {width:box(middle.querySelector('.sub-content input')).width, overflow:$('#fields').scrollWidth-$('#fields').clientWidth,
+          visible:footer.bottom<=dialog.bottom+1 && footer.top<innerHeight, detail:document.querySelectorAll('.sub-settings:not([hidden])').length};
+      })()`);
+      assert.ok(childLayout.width >= (width < 760 ? 155 : 380), JSON.stringify(childLayout));
+      assert.ok(childLayout.visible && childLayout.overflow<=1 && childLayout.detail===1, JSON.stringify(childLayout));
+      await pause(120);
+      fs.writeFileSync(path.join(out, name+'-children.png'), (await win.webContents.capturePage()).toPNG());
+      const drag = await win.webContents.executeJavaScript(`(() => {
+        const rows=document.querySelectorAll('.sub-list > .sub-node');
+        rows[0].scrollIntoView({block:'nearest'});
+        const a=rows[0].querySelector('.order-grip').getBoundingClientRect(), b=rows[1].firstElementChild.getBoundingClientRect();
+        return {x:Math.round(a.x+a.width/2),y:Math.round(a.y+a.height/2),end:Math.round(b.bottom-5)};
+      })()`);
+      const inputDriver=win.webContents.debugger;
+      inputDriver.attach();
+      try {
+        if (width<760) {
+          await inputDriver.sendCommand("Emulation.setTouchEmulationEnabled",{enabled:true});
+          for (const [type,y] of [["touchStart",drag.y],["touchMove",drag.end],["touchEnd",0]])
+            await inputDriver.sendCommand("Input.dispatchTouchEvent",{type,touchPoints:y?[{x:drag.x,y}]:[]});
+          await inputDriver.sendCommand("Emulation.setTouchEmulationEnabled",{enabled:false});
+        } else {
+          for (const [type,y,buttons] of [["mousePressed",drag.y,1],["mouseMoved",drag.end,1],["mouseReleased",drag.end,0]])
+            await inputDriver.sendCommand("Input.dispatchMouseEvent",{type,x:drag.x,y,button:"left",buttons,clickCount:1});
+        }
+      } finally {inputDriver.detach();}
+      await pause(100);
+      assert.equal(await win.webContents.executeJavaScript("document.querySelector('.sub-content input').value"),'核对实验计划和评审时间');
+      await win.webContents.executeJavaScript("document.getElementById('cancel').click()");
       await win.webContents.executeJavaScript(`document.getElementById('appearance').click()`);
       await pause(180);
       const iconCheck = await win.webContents.executeJavaScript(`(() => {

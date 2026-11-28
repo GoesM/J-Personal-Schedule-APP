@@ -14,7 +14,8 @@ import {
 import { synchronize, remoteChanged, hasPendingChanges } from "./sync.mjs";
 import { createExitController } from "./exit.mjs";
 import { installSidebarWidth } from "./sidebar-width.mjs";
-import { childEditor, completeGroup, toggleBranch } from './children.mjs';
+import { completeGroup, toggleBranch, orderedChildren } from './children.mjs';
+import { childEditor } from './child-editor.mjs';
 import { petSnapshot, executePetCommand } from './pet-model.mjs';
 import { itemFromForm } from "./item-form.mjs";
 import { longTodoList } from "./long-view.mjs";
@@ -82,6 +83,9 @@ if(window.native.onPetCommand){
 function dialog(title, type) {
   closeMenu();
   mode = type;
+  $("form").querySelector(".editor-switch")?.remove();
+  delete $("form").dataset.itemView;
+  $("form-error").hidden = true;
   $("formTitle").textContent = title;
   $("fields").replaceChildren();
   $("dialog").showModal();
@@ -98,6 +102,26 @@ function field(name, label, value, type = "text") {
   $("fields").append(l);
   return i;
 }
+function persistOrder(record, path, ids) {
+  const next = orderedChildren(record.item, path, ids);
+  if (next === record.item) return;
+  const current = records().find(row => row.id === record.id && !row.deleted);
+  if (!current || current.conflict || current.versions.map(v=>v.id).join() !== record.versions.map(v=>v.id).join())
+    throw Error("事项版本已变化，请重新打开后排序");
+  if (locked || pendingActions) throw Error("正在保存或同步，请稍后再拖动");
+  pendingActions++;
+  return save(next,current).then(() => {
+    const updated = records().find(row=>row.id===record.id);
+    render();
+    status("子项顺序已保存到本机");
+    return updated;
+  }).finally(()=>pendingActions--);
+}
+document.addEventListener("order-children", async event => {
+  const {record,path,ids}=event.detail;
+  try {await persistOrder(record,path,ids);}
+  catch(error){status(error.message);}
+});
 function editor(
   item = {
     date: selected,
@@ -177,7 +201,13 @@ function editor(
   updateType();
   field("important", "重要", item.important, "checkbox");
   const done = field("done", "已完成", item.done, "checkbox");
-  readChildren = childEditor($("fields"), item.children, done, ()=>entryType.value, focusPath);
+  readChildren = childEditor($("fields"), item.children, done, ()=>entryType.value, focusPath, (path,ids)=>{
+    if (!r) return;
+    return persistOrder(r,path,ids)?.then(updated=>{
+      if(editing===r) editing=updated;
+      r=updated;item=updated.item;
+    });
+  });
   if (!r) {
     const repeat = field("repeat", "每周重复次数（1–52）", 1, "number");
     repeat.min = 1;
@@ -403,7 +433,9 @@ $("form").onsubmit = async (e) => {
       if (oldBinding !== (settings.url || "") + "\n" + settings.branch)
         await importLongHeads(longHeads);
     } else if (mode === "item") {
-      const i = itemFromForm(f);
+      let i;
+      try { i = itemFromForm(f); }
+      catch (error) { readChildren.showInfo(); throw error; }
       const children=readChildren();
       if(children.length) { i.children=children; i.done=children.every(child=>child.done); }
       const repeat =
@@ -422,10 +454,19 @@ $("form").onsubmit = async (e) => {
       ? '图标已保存；快捷方式更新失败：' + appearance.shortcutWarning : "已保存到本机");
   } catch (e) {
     status(e.message);
+    if (mode === "item") {
+      $("form-error").textContent = e.message;
+      $("form-error").hidden = false;
+    }
   } finally {
     pendingActions--;
   }
 };
+$("form").addEventListener("invalid", event => {
+  if (mode === "item" && event.target.name && $("form").dataset.itemView === "children")
+    readChildren.showInfo();
+}, true);
+$("form").addEventListener("input", () => { $("form-error").hidden = true; });
 $("cancel").onclick = () => $("dialog").close();
 $("add").onclick = () =>
   page === "long" && window.innerWidth < 760
@@ -527,7 +568,7 @@ $("appearance").onclick = () => {
     ? '保存后更新应用内与桌面启动图标；桌面可能需要几秒刷新。形象随“与云端同步”上传；使用同一仓库和分支的设备会自动应用。'
     : '保存后更新应用内与窗口图标。EXE 文件图标固定为默认形象；桌面可使用个性化快捷方式。形象随“与云端同步”上传；使用同一仓库和分支的设备会自动应用。'));
   if (appearance.platform === 'windows') {
-    const button = text('button', '创建备用桌面快捷方式');
+    const button = text('button', '创建或修复桌面快捷方式');
     button.type = 'button'; button.className = 'persona-shortcut';
     button.onclick = async () => {
       button.disabled = true;

@@ -11,21 +11,12 @@ function createPersonas({root, app, shell, getWindow, executable = process.execP
     catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
       return {persona:'ISTJ', platform:process.platform==='linux'?'linux':'windows'}; }
   }
-  const shortcutPath = () => path.join(app.getPath('desktop'), 'J人日程APP · 个性化.lnk');
+  const shortcutPath = () => path.join(app.getPath('desktop'), 'J人-日程APP.lnk');
   async function shortcut(create = false) {
     const target = shortcutPath();
     if (!create) {
       try { await fs.access(path.join(root, 'persona-shortcut-owned')); await fs.access(target); }
       catch { return; }
-    } else {
-      // Never overwrite an unrelated user's shortcut at the chosen name.
-      try {
-        await fs.access(target);
-        await fs.access(path.join(root, 'persona-shortcut-owned'));
-      } catch (e) {
-        try { await fs.access(target); throw Error('同名快捷方式已存在，请先重命名后重试'); }
-        catch (nested) { if (nested.code !== 'ENOENT') throw nested; }
-      }
     }
     const {persona} = await read();
     const stable = path.join(root, 'icons', persona + '.ico');
@@ -35,6 +26,14 @@ function createPersonas({root, app, shell, getWindow, executable = process.execP
     const launcher=path.join(releaseRoot,'launch-current.vbs');
     let stableLauncher=false;
     if(app.isPackaged) try { await fs.access(launcher); stableLauncher=true; } catch {}
+    try {
+      await fs.access(target);
+      const link=shell.readShortcutLink?.(target);
+      const same=(a,b)=>a && path.resolve(a).toLowerCase()===path.resolve(b).toLowerCase();
+      const ours=same(link?.target,executable) && (app.isPackaged || link.args==='"'+app.getAppPath()+'"') ||
+        stableLauncher && same(link?.target,path.join(process.env.WINDIR,'System32/wscript.exe')) && link.args?.toLowerCase()===('"'+launcher+'"').toLowerCase();
+      if(!ours)throw Error('同名快捷方式已存在，请先重命名后重试');
+    } catch(e) {if(e.code!=='ENOENT')throw e;}
     if (!shell.writeShortcutLink(target, 'create', {
       target: stableLauncher ? path.join(process.env.WINDIR,'System32/wscript.exe') : executable,
       args: stableLauncher ? '"'+launcher+'"' : app.isPackaged ? '' : '"' + app.getAppPath() + '"',

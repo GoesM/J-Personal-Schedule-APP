@@ -22,6 +22,8 @@
 
 当前保留状态以实际发行文件为准。
 
+Windows 桌面快捷方式统一命名为「J人-日程APP.lnk」。发布或修复入口时迁移属于本安装的旧桌面同名副本，保留用户自定义命名及其他应用的快捷方式。release 内的固定入口仍为「J人日程APP.lnk」。
+
 固定入口维护：release/J人日程APP.lnk 及其桌面副本均指向 release/launch-current.vbs，后者读取 current-version.txt。每次打包自动更新该文件、迁移桌面上属于本安装目录的旧快捷方式。不要恢复为带版本号的直接 EXE 路径；清理旧版时保留启动器、版本指针和 app.ico。
 
 MBTI 选择按仓库＋分支同步，原生 appearance.json 仅为平台图标缓存。不得将令牌等鉴权配置写入 preferences。

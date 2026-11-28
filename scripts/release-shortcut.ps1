@@ -39,6 +39,21 @@ foreach ($file in Get-ChildItem -LiteralPath $desktop -Filter '*.lnk') {
   $old = $shell.CreateShortcut($file.FullName)
   if ($old.TargetPath.StartsWith($releaseRoot + '\', [StringComparison]::OrdinalIgnoreCase) -or $old.Arguments -eq ('"' + $launcher + '"')) { Set-AppLink $file.FullName }
 }
-$standard = Join-Path $desktop 'J人日程APP.lnk'
-if (-not (Test-Path -LiteralPath $standard)) { Set-AppLink $standard }
+$standard = Join-Path $desktop 'J人-日程APP.lnk'
+$legacy = Join-Path $desktop 'J人日程APP.lnk'
+function Is-LauncherLink($path) {
+  if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+  $link = $shell.CreateShortcut($path)
+  return ($link.TargetPath -eq $hostExe -and $link.Arguments -eq ('"' + $launcher + '"'))
+}
+if ((Test-Path -LiteralPath $standard) -and -not (Is-LauncherLink $standard)) {
+  throw 'The requested desktop shortcut name belongs to another target.'
+}
+if (-not (Test-Path -LiteralPath $standard) -and (Is-LauncherLink $legacy)) {
+  Rename-Item -LiteralPath $legacy -NewName 'J人-日程APP.lnk'
+}
+Set-AppLink $standard
+if ((Is-LauncherLink $standard) -and (Is-LauncherLink $legacy)) {
+  Remove-Item -LiteralPath $legacy
+}
 Write-Output "Stable launcher updated to $Version"

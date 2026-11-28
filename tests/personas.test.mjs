@@ -52,7 +52,7 @@ test('device-local persistence and shortcut icons survive upgrades without touch
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'j-persona-test-'));
   const desktop = path.join(root,'desktop'); await fs.mkdir(desktop);
   let currentIcon; const links=[];
-  const options = {root, app:{isPackaged:true,getPath:()=>desktop},shell:{writeShortcutLink:(target,op,data)=>{links.push({target,data});return true;}},getWindow:()=>({setIcon:p=>currentIcon=p})};
+  const options = {root, app:{isPackaged:true,getPath:()=>desktop},shell:{readShortcutLink:()=>links.at(-1)?.data,writeShortcutLink:(target,op,data)=>{links.push({target,data});return true;}},getWindow:()=>({setIcon:p=>currentIcon=p})};
   try {
     const manager=createPersonas(options);
     assert.equal((await manager.read()).persona,'ISTJ');
@@ -72,7 +72,7 @@ test('device-local persistence and shortcut icons survive upgrades without touch
 test('an unrelated existing desktop shortcut is never overwritten', async () => {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'j-persona-collision-'));
   try {
-    await fs.writeFile(path.join(root,'J人日程APP · 个性化.lnk'),'user file');
+    await fs.writeFile(path.join(root,'J人-日程APP.lnk'),'user file');
     const manager=createPersonas({root,app:{getPath:()=>root},shell:{writeShortcutLink:()=>{throw Error('must not write');}}});
     await assert.rejects(manager.shortcut(true),/同名/);
   } finally { await fs.rm(root,{recursive:true,force:true}); }
