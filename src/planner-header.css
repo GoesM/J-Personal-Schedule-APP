@@ -1,0 +1,87 @@
+/* Keep the calendar controls outside the scrolling schedule. At desktop widths
+   the flexible status column absorbs spare space between navigation and actions. */
+.topbar {
+  flex: none;
+  display: grid;
+  grid-template: "title navigation status actions" auto /
+    max-content max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px clamp(10px, 1.3vw, 22px);
+  padding-bottom: 12px;
+  border-bottom: 1px solid #dae4e0;
+}
+.topbar .page-title { grid-area: title; }
+.topbar h2 { font-size: clamp(20px, 1.7vw, 26px); white-space: nowrap; }
+.topbar .header-actions { grid-area: actions; }
+.topbar #status {
+  grid-area: status;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #60746e;
+  max-height: 2.9em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.topbar .mobile-pages { grid-area: pages; }
+.topbar .planner-toolbar {
+  grid-area: navigation;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
+}
+.topbar .date-controls { gap: 5px; }
+.date-picker {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d9e4df;
+  border-radius: 9px;
+}
+.date-picker .arrow {
+  width: 30px;
+  min-height: 34px;
+  padding: 3px;
+  color: var(--teal);
+}
+.date-picker input { width: 115px; min-width: 0; padding: 5px 3px; }
+.topbar .view-switch button { min-height: 30px; }
+.topbar #today { min-height: 36px; }
+@media (min-width: 760px) {
+  body[data-view="agenda"] .date-choice { max-width: none; }
+}
+
+@media (min-width: 760px) and (max-width: 959px) {
+  .topbar {
+    grid-template: "title status actions" auto "navigation navigation navigation" auto /
+      max-content minmax(0, 1fr) max-content;
+  }
+}
+
+@media (max-width: 759px) {
+  .topbar {
+    grid-template: "title actions" auto "status status" auto
+      "pages pages" auto "navigation navigation" auto / minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .topbar h2 { font-size: 22px; }
+  .topbar #status { font-size: 11px; }
+  .topbar .planner-toolbar { justify-content: space-between; gap: 4px; }
+  .topbar .date-controls { gap: 4px; }
+  .date-picker input { width: clamp(90px, calc(100vw - 254px), 124px); }
+  .date-picker .arrow { min-height: 42px; }
+  .topbar #today { min-height: 44px; }
+  .topbar .view-switch button { min-height: 38px; }
+  body[data-page="long"] .topbar {
+    grid-template-areas: "title actions" "status status" "pages pages";
+    grid-template-rows: auto auto auto;
+  }
+  body[data-page="long"] .topbar .planner-toolbar { display: none; }
+}

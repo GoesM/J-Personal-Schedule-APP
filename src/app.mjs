@@ -67,7 +67,12 @@ const text = (tag, value, cls) => {
   if (cls) e.className = cls;
   return e;
 };
-const status = (s) => ($("status").textContent = s);
+const status = (message) => {
+  const node = $("status");
+  node.textContent = message;
+  node.title = message;
+  node.scrollTop = 0;
+};
 let petDraft=false;
 window.native.onPetDraft?.(value=>{petDraft=value;});
 const petConnection=connectPet({bridge:window.native,getRows:records,save,

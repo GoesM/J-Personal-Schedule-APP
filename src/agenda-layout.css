@@ -1,0 +1,140 @@
+/* The date strip, time axis and date-only tasks share one full-width column. */
+body[data-view="agenda"] .daily-pane {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  padding-bottom: 0;
+}
+
+body[data-view="agenda"] #date-nav {
+  flex: none;
+  position: static;
+  margin-bottom: 4px;
+}
+
+body[data-view="agenda"] #calendar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.agenda {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.agenda .agenda-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agenda-schedule {
+  flex: 0 1 auto;
+  max-height: min(var(--schedule-share), calc(100% - 90px));
+}
+
+.agenda.custom-split .agenda-schedule { height: var(--schedule-share); }
+.agenda .agenda-tasks { flex: 1; }
+
+.agenda .section-heading {
+  flex: none;
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 6px 0 8px;
+}
+
+.agenda .section-heading > div {
+  display: flex;
+  flex: 1 1 78px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.agenda .section-heading h3 { font-size: 16px; margin: 0; }
+.agenda .section-heading p { font-size: 12px; margin: 0; }
+.agenda .section-heading :is(.section-add, .time-height-reset) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.agenda .section-heading .section-add { color: var(--teal); border: 1px solid #cadcd6; background: white; }
+.agenda .time-height-reset { border: 0; color: #5e736c; background: transparent; }
+.agenda .time-height-reset:hover { background: #e9efed; }
+
+.agenda-timeline, .agenda .todos {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #becdc7 transparent;
+}
+
+.agenda .agenda-timeline { border-block-start: 1px solid var(--line); }
+.agenda .timeline-grid { --axis-width: 54px; }
+.agenda .day { min-height: 0; }
+.agenda .event-time { min-height: 0; padding-left: 0; line-height: 1.4; }
+.agenda .event .check-toggle { top: 8px; left: 8px; }
+.agenda .day .event-body strong { text-indent: 28px; }
+.agenda .pane-splitter { background: transparent; height: 16px; }
+.agenda .pane-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: #d3dfd9;
+}
+.agenda .pane-splitter:hover::after, .agenda .pane-splitter:focus-visible::after { background: var(--teal); }
+.agenda .todos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 8px;
+  background: transparent;
+}
+.agenda .todo { margin: 0; }
+.agenda .agenda-empty { margin: 0; padding: 12px 0; color: #657770; font-size: 13px; }
+body[data-view="agenda"] #calendar > .search-panel { flex: none; max-height: 36%; overflow: auto; }
+
+@media (max-width: 759px) {
+  body[data-view="agenda"][data-page="long"] .daily-pane { display: none; }
+  .agenda .section-heading { gap: 4px; }
+  .agenda .section-heading > div { gap: 2px 8px; }
+  .agenda .section-heading p { font-size: 11px; }
+  .agenda .section-heading :is(.section-add, .time-height-reset) { min-height: 42px; padding-inline: 8px; }
+  .agenda .timeline-grid { --axis-width: 43px; }
+  /* Keep the last task above the floating New button while scrolling. */
+  .agenda .todos { padding-bottom: max(64px, env(safe-area-inset-bottom)); }
+}
+
+/* Very short windows still allow both section headers to be reached. */
+@media (max-height: 540px) {
+  body[data-view="agenda"] #calendar { overflow-y: auto; }
+  .agenda { min-height: 230px; }
+}

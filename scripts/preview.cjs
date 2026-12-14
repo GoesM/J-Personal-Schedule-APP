@@ -12,7 +12,6 @@ const bridge = `
   };
   document.title = 'J人小程序 · DEMO';
   document.body.dataset.demo = 'true';
-  document.querySelector('.page-title .eyebrow').textContent = 'DEMO · 虚构日程展示';
   document.querySelector('.brand p').textContent = '演示环境 · 所有事项均为虚构';
   const files = new Map(), dirs = new Set(['/repo','/repo/ops']);
   const day = offset => { const d = new Date(); d.setDate(d.getDate()+offset); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };

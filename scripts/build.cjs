@@ -11,8 +11,9 @@ esbuild.buildSync({
   target: "chrome120",
   inject: ["src/browser-globals.mjs"],
 });
-for (const f of ["index.html", "style.css"])
-  fs.copyFileSync("src/" + f, "dist/" + f);
+fs.copyFileSync("src/index.html", "dist/index.html");
+const styles = ["style.css", "planner-header.css", "agenda-layout.css"];
+fs.writeFileSync("dist/style.css", styles.map(name => fs.readFileSync("src/" + name, "utf8")).join("\n"));
 // Carry third-party dependency license text into both distributables.
 const path = require("path");
 let notices = "J人日程APP：第三方许可声明\n";

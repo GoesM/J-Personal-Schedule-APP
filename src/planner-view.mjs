@@ -118,11 +118,11 @@ function eventCard(r, onEdit, onToggle) {
     .join("\n");
   return card;
 }
-function heading(title, note, onAdd) {
+function agendaHeading(title, note, label, buttonClass, onAdd) {
   const h = element("div", "", "section-heading");
   const t = element("div");
   t.append(element("h3", title), element("p", note));
-  h.append(t, action("＋", onAdd, "section-add"));
+  h.append(t, action(label, onAdd, "section-add " + buttonClass));
   return h;
 }
 // Controls redraw this timeline only, preserving the user's pane split and scroll.
@@ -130,7 +130,8 @@ function adaptiveTimeline(container, header, days, records, onEdit, onToggle, on
   let weights=[];
   try { const value=JSON.parse(localStorage.getItem('timeline-minute-heights')); if(Array.isArray(value) && value.length===1440 && value.every(n=>Number.isFinite(n)&&n>0)) weights=value; } catch {}
   const persist=()=>localStorage.setItem('timeline-minute-heights',JSON.stringify(weights));
-  header.append(action('重置高度',()=>{weights=[];localStorage.removeItem('timeline-minute-heights');draw();},'time-height-reset'));
+  const reset = action('重置高度',()=>{weights=[];localStorage.removeItem('timeline-minute-heights');draw();},'time-height-reset');
+  header.insertBefore(reset, header.querySelector('.section-add'));
   function draw() {
     const events=records.filter(r=>r.item.start);
     if(!events.length) {
@@ -199,36 +200,28 @@ function adaptiveTimeline(container, header, days, records, onEdit, onToggle, on
 }
 export function agenda({ selected, items, onEdit, onNew, onToggle }) {
   const page = element("div", "", "agenda");
-  page.append(
-    element(
-      "div",
-      Number(selected.slice(5, 7)) +
-        "月" +
-        Number(selected.slice(8)) +
-        "日 · " +
-        weekday(selected),
-      "agenda-date",
-    ),
-  );
+  const date = Number(selected.slice(5, 7)) + "月" + Number(selected.slice(8)) + "日 · " + weekday(selected);
   const events = items
     .filter((r) => r.item.date === selected && r.item.start)
     .sort((a, b) => a.item.start.localeCompare(b.item.start));
   const todos = items.filter((r) => r.item.date === selected && !r.item.start);
-  const timed = element("section", "", "agenda-section");
-  timed.append(
-    heading("当日日程", events.length + " 个安排 · 有明确时间", () =>
-      onNew(selected, true),
-    ),
-  );
+  const timed = element("section", "", "agenda-section agenda-schedule");
+  const scheduleHeading = agendaHeading("当日日程", date, "＋ 日程", "add-schedule", () => onNew(selected, true));
   const timeline = element("div", "", "agenda-timeline");
-  adaptiveTimeline(timeline, timed.querySelector('.section-heading'), [selected], events, onEdit, onToggle, onNew);
-  timed.append(timeline);
-  timed.append(action("＋ 日程", () => onNew(selected, true), "add-schedule"));
-  const task = element("section", "", "agenda-section");
+  if (events.length) {
+    timeline.tabIndex = 0;
+    timeline.setAttribute("aria-label", date + " 时间轴");
+    adaptiveTimeline(timeline, scheduleHeading, [selected], events, onEdit, onToggle, onNew);
+  } else {
+    timeline.append(element("p", "当天没有日程", "agenda-empty"));
+  }
+  timed.append(scheduleHeading, timeline);
+  const task = element("section", "", "agenda-section agenda-tasks");
   task.append(
-    heading(
+    agendaHeading(
       "当日TODO",
-      todos.filter((r) => !r.item.done).length + " 项待完成 · 不限定时间",
+      todos.length ? todos.filter((r) => !r.item.done).length + " 项待完成" : "",
+      "＋ TODO", "add-todo",
       () => onNew(selected, false),
     ),
   );
@@ -236,10 +229,30 @@ export function agenda({ selected, items, onEdit, onNew, onToggle }) {
   col.dataset.date = selected;
   for (const r of todos) col.append(todoCard(r, onEdit, onToggle));
   if (!todos.length)
-    col.append(empty("没有待办，轻装上阵", "想到一件事，就把它记在这里。"));
-  col.append(action("＋ 添加 TODO", () => onNew(selected, false), "add-todo"));
+    col.append(element("p", "当天没有待办", "agenda-empty"));
   task.append(col);
-  page.append(timed, splitter(timeline,[col],Math.max(400,window.innerHeight-320)), task);
+  // Cap the schedule region by the actual remaining space; a short day ends
+  // at its last entry and frees the rest of the page for the TODO list.
+  // Remember the last explicitly sized day without growing a per-date settings file.
+  const explicitDateKey = "agenda-explicit-split-date";
+  let explicit = false;
+  try { explicit = localStorage.getItem(explicitDateKey) === selected; } catch {}
+  const divider = splitter({
+    available: () => page.clientHeight,
+    applyRatio: (ratio, reason) => {
+      if (reason !== "initial" && explicit !== (reason === "resize")) {
+        explicit = reason === "resize";
+        try {
+          if (explicit) localStorage.setItem(explicitDateKey, selected);
+          else localStorage.removeItem(explicitDateKey);
+        } catch {}
+      }
+      page.style.setProperty("--schedule-share", ratio * 100 + "%");
+      page.classList.toggle("custom-split", explicit);
+    },
+    visibleRatio: () => timed.offsetHeight / page.clientHeight,
+  });
+  page.append(timed, divider, task);
   return page;
 }
 export function overview({
@@ -299,7 +312,20 @@ export function overview({
     grid.append(col);
   }
   page.append(grid);
-  grid.insertBefore(splitter(timedScroll,grid.querySelectorAll('.todos'),Math.max(360,target+210)),todoHeading);
+  const available = Math.max(360, target + 210);
+  const divider = splitter({
+    available: () => available,
+    applyRatio: ratio => {
+      timedScroll.style.height = Math.round(available * ratio) + "px";
+      timedScroll.style.maxHeight = "none";
+      for (const col of grid.querySelectorAll(".todos")) {
+        col.style.height = Math.round(available * (1 - ratio)) + "px";
+        col.style.maxHeight = "none";
+        col.style.overflowY = "auto";
+      }
+    },
+  });
+  grid.insertBefore(divider,todoHeading);
   return page;
 }
 export function sidebarSummary(selected, items) {

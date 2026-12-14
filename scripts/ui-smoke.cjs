@@ -29,6 +29,7 @@ app.whenReady().then(async () => {
   });
   win.webContents.on('console-message', event => { if (event.level === 'error') console.error(event.message); });
   try {
+    await require("./planner-layout-smoke.cjs")(win, out);
     for (const [name, width, height, view] of [
       ["desktop", 1320, 900, "week"],
       ["compact-desktop", 1000, 800, "week"],
