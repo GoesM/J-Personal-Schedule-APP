@@ -48,6 +48,30 @@ app.whenReady().then(async () => {
         await pause(30);
       }
       await pause(180);
+      // Simulated release and device code. The preview never contacts a server.
+      const pairingUI = await win.webContents.executeJavaScript(`(async () => {
+        const $=s=>document.querySelector(s);
+        $('#settings').click();
+        const url=$('[name=url]'),code=$('[name=code]');
+        const data=new DataTransfer();data.setData('text/plain','https://example.invalid/jschedule\\njs1.demo.demo');
+        url.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+        const paired = url.value==='https://example.invalid/jschedule' && code.type==='password' &&
+          code.value==='js1.demo.demo' && $('[name=importLocal]').checked;
+        localStorage.setItem('demo-release','v99.0.0');
+        $('.settings-version button').click();
+        await new Promise(r=>setTimeout(r,20));
+        const notice=$('.settings-release'),visible=!notice.hidden && notice.scrollWidth<=notice.clientWidth+1;
+        notice.querySelector('.release-open').click();
+        notice.lastElementChild.click();
+        $('#cancel').click();
+        $('#check-update').click();
+        await new Promise(r=>setTimeout(r,20));
+        const main=$('#release-banner'),manual=!main.hidden && main.scrollWidth<=main.clientWidth+1;
+        main.lastElementChild.click();
+        localStorage.removeItem('demo-release');
+        return [paired,visible,manual,window.demoReleaseOpened];
+      })()`);
+      assert.deepEqual(pairingUI,[true,true,true,true]);
       // Exercise real form navigation and measure the active editor at each viewport.
       const childLayout = await win.webContents.executeJavaScript(`(() => {
         const $=s=>document.querySelector(s);

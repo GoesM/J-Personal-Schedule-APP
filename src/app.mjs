@@ -7,11 +7,14 @@ import {
   importOps,
   importLongHeads,
   exportBackup,
-  loadLongTrash,
   hasActiveWrites,
   freeze,
 } from "./store.mjs";
-import { synchronize, remoteChanged, hasPendingChanges } from "./sync.mjs";
+import { synchronize, remoteChanged, hasPendingChanges, configureCloud } from "./sync.mjs";
+import manifest from "../package.json" with { type: "json" };
+import { releaseChecker } from "./update-check.mjs";
+import { syncQueue } from "./update-sync-queue.mjs";
+import { pairingFields, pastedPair, cloudAddress } from "./update-pairing.mjs";
 import { createExitController } from "./exit.mjs";
 import { installSidebarWidth } from "./sidebar-width.mjs";
 import { completeGroup, toggleBranch, orderedChildren } from './children.mjs';
@@ -95,6 +98,7 @@ function dialog(title, type) {
   $("fields").replaceChildren();
   $("dialog").showModal();
   $("form").querySelector("button[type=submit]").hidden = false;
+  $("form").querySelector("button[type=submit]").textContent = type === 'settings' ? '连接并同步' : '保存';
 }
 function field(name, label, value, type = "text") {
   const l = text("label", label, "field");
@@ -413,30 +417,28 @@ function render() {
 }
 $("form").onsubmit = async (e) => {
   e.preventDefault();
-  if (locked || pendingActions) return;
+  if (locked || pendingActions) {
+    $("form-error").textContent = '正在保存或同步，请稍后再试';
+    $("form-error").hidden = false;
+    return;
+  }
   pendingActions++;
   try {
     const f = new FormData(e.target);
     if (mode === "appearance") {
       const next = normalizePersona(f.get('persona'));
       await saveCloudPersona(next);
+      backgroundSync.edited();
       appearance = await call('saveAppearance', next);
       applyPersona(appearance.persona);
     } else if (mode === "settings") {
-      const oldBinding =
-        (settings.url || "") + "\n" + (settings.branch || "main");
-      const longHeads = (await exportBackup()).longTodoHeads;
-      settings = {
-        url: String(f.get("url")).trim(),
-        user: String(f.get("user")).trim(),
-        token: String(f.get("token")),
-        branch: String(f.get("branch")).trim() || "main",
-      };
-      await call("saveSettings", settings);
-      await load();
+      const pair = pairingFields(f.get("url"), f.get("code"), settings);
+      const merge = f.has("importLocal");
+      $("form").inert = true;
+      $("form-error").textContent = '正在验证设备并同步日程…';
+      $("form-error").hidden = false;
+      settings = await configureCloud(pair, settings, merge);
       await refreshCloudPersona(true);
-      if (oldBinding !== (settings.url || "") + "\n" + settings.branch)
-        await importLongHeads(longHeads);
     } else if (mode === "item") {
       let i;
       try { i = itemFromForm(f); }
@@ -455,18 +457,33 @@ $("form").onsubmit = async (e) => {
     }
     $("dialog").close();
     render();
-    status(mode === 'appearance' && appearance.shortcutWarning
+    if (mode === 'settings') status('设备已连接，日程已同步');
+    else status(mode === 'appearance' && appearance.shortcutWarning
       ? '图标已保存；快捷方式更新失败：' + appearance.shortcutWarning : "已保存到本机");
   } catch (e) {
+    if (mode === 'settings' && e.configured) {
+      settings = await call('settings');
+      $("dialog").close();
+      try { await load(); await refreshCloudPersona(true); render(); }
+      catch (error) { status('设备已配对，载入本地记录失败。' + error.message); return; }
+      status('设备已配对，同步尚未完成。' + e.message);
+      return;
+    }
     status(e.message);
-    if (mode === "item" || mode === "appearance") {
+    if (["item", "appearance", "settings"].includes(mode)) {
       $("form-error").textContent = e.message;
       $("form-error").hidden = false;
     }
   } finally {
+    $("form").inert = false;
     pendingActions--;
   }
 };
+$("dialog").addEventListener("cancel", event => { if ($("form").inert) event.preventDefault(); });
+$("dialog").addEventListener("close", () => {
+  const code = $("fields").querySelector('[name="code"]');
+  if (code && !$("dialog").open) code.value = '';
+});
 $("form").addEventListener("invalid", event => {
   if (mode === "item" && event.target.name && $("form").dataset.itemView === "children")
     readChildren.showInfo();
@@ -549,22 +566,94 @@ window.addEventListener("resize", () => {
     focusToday();
   }, 100);
 });
+function action(label, fn) {
+  const button = text('button', label);
+  button.type = 'button';
+  button.onclick = fn;
+  return button;
+}
+const releases = releaseChecker({ installed: manifest.version, latest: () => call('latestRelease'), storage: localStorage });
+let announcedTag = '';
+function displayUpdate(tag) {
+  announcedTag = tag;
+  for (const area of document.querySelectorAll('#release-banner, .settings-release')) {
+    area.replaceChildren();
+    area.hidden = !tag;
+    if (!tag) continue;
+    const open = action('查看新版', async () => {
+      try { await call('openRelease'); } catch { updateStatus('无法打开下载页，请检查系统浏览器后重试'); }
+    });
+    open.className = 'release-open';
+    const dismiss = ignore => { releases.dismiss(tag, ignore); displayUpdate(''); };
+    area.append(text('strong', '有新版本 ' + tag), open, action('明天提醒', () => dismiss(false)), action('忽略此版', () => dismiss(true)));
+  }
+}
+function updateStatus(message) {
+  const slot = $('dialog').open && mode === 'settings' && $('settings-version-status');
+  if (slot) slot.textContent = message;
+  else status(message);
+}
+async function checkVersion(manual = false) {
+  if (manual) updateStatus('正在检查应用更新…');
+  try {
+    const tag = await releases.check(manual);
+    displayUpdate(tag);
+    if (manual) updateStatus(tag ? '有新版可下载' : '已是最新版 v' + manifest.version);
+  } catch {
+    if (manual) updateStatus('暂时无法检查版本，请检查网络后重试');
+  }
+}
+$("check-update").onclick = () => { closeMenu(); void checkVersion(true); };
 $("settings").onclick = () => {
-  dialog("仓库设置（凭据只保存在本机）", "settings");
-  field(
-    "url",
-    "HTTPS 私有仓库地址",
-    settings.url || "https://gitee.com/GoesM/j-personal-schedule.git",
-  );
-  field("user", "Git 用户名", settings.user || "GoesM");
-  field("token", "访问令牌（仓库读写权限）", settings.token || "", "password");
-  field("branch", "分支", settings.branch || "main");
-  $("fields").append(
-    text(
-      "p",
-      "修改仓库或分支会切换到独立数据目录，并复制现有事项（不复制Git历史），旧数据保留。令牌不会进入备份，不要把令牌写进URL。",
-    ),
-  );
+  if (!initialized || locked || pendingActions) { status('正在加载或同步，请稍候'); return; }
+  dialog("云端同步设置", "settings");
+  const connected = settings.mode === 'cloud';
+  const intro = connected ? '此设备已配对。更换服务时，请使用新服务提供的设备授权码。'
+    : '将服务地址和设备授权码分别填入，或将两行配置信息一起粘贴到任一输入框。';
+  $("fields").append(text('p', intro, 'pairing-intro'));
+  const url = field('url', '服务地址', connected ? settings.url : '', 'url');
+  url.required = true;
+  url.placeholder = 'https://…/jschedule';
+  const code = field('code', '设备授权码', '', 'password');
+  code.autocomplete = 'new-password';
+  code.spellcheck = false;
+  function updateCodeHint() {
+    let same = false;
+    try { same = connected && cloudAddress(url.value) === cloudAddress(settings.url); } catch {}
+    code.required = !same;
+    code.placeholder = same ? '留空沿用此服务已保存的授权码' : 'js1.…';
+  }
+  url.addEventListener('input', updateCodeHint);
+  updateCodeHint();
+  for (const input of [url, code]) {
+    input.addEventListener('paste', event => {
+      const content = event.clipboardData?.getData('text/plain') || '';
+      if (!content.trim().includes('\n')) return;
+      event.preventDefault();
+      const pair = pastedPair(content);
+      if (!pair) {
+        $("form-error").textContent = '请依次粘贴服务地址和设备授权码，每项一行';
+        $("form-error").hidden = false;
+        return;
+      }
+      url.value = pair.url;
+      code.value = pair.code;
+      updateCodeHint();
+      $("form-error").hidden = true;
+    });
+  }
+  const merge = field('importLocal', '将当前设备的已有日程与云端合并', !connected, 'checkbox');
+  merge.closest('label').classList.add('merge-choice');
+  $("fields").append(text('p', connected
+    ? '切换服务时，勾选后会把当前记录加入新服务。原服务的数据保存在原配置中。'
+    : '首次配对会把旧版或离线保存的日程、TODO 和形象合并到云端。取消勾选可仅载入云端日程，原有记录仍保存在本机。'));
+  const about = text('section', '', 'settings-version');
+  const hint = text('span', '当前版本 v' + manifest.version);
+  hint.id = 'settings-version-status';
+  hint.setAttribute('role', 'status');
+  about.append(hint, action('检查应用更新', () => checkVersion(true)));
+  $("fields").append(about, text('div', '', 'settings-release release-banner'));
+  displayUpdate(announcedTag);
 };
 $("appearance").onclick = () => {
   dialog('选择 MBTI 图标', 'appearance');
@@ -572,7 +661,7 @@ $("appearance").onclick = () => {
   const info = document.createElement('details');
   info.className = 'persona-info';
   info.append(text('summary', '图标应用与同步'));
-  info.append(text('p', '保存后，点击“与云端同步”即可上传形象。连接同一仓库及分支的设备会在同步时应用。'));
+  info.append(text('p', '形象随日程同步，配对到同一服务的设备会在同步后应用。'));
   if (appearance.platform === 'windows') {
     info.append(text('p', '保存或同步形象后，窗口、release 入口和对应的桌面快捷方式都会更新。EXE 文件本身使用默认图标。'));
     const button = text('button', '用已保存的图标创建或修复桌面快捷方式');
@@ -596,6 +685,7 @@ $("appearance").onclick = () => {
   picker.querySelector('input:checked').focus();
 };
 async function sync(push = true, throwOnFailure = false, silent = false) {
+  if (settings.mode !== 'cloud') throw Error('请先在设置中配对此设备');
   if (locked) throw Error("正在同步，请稍候");
   locked = true;
   petConnection.publish();
@@ -605,20 +695,14 @@ async function sync(push = true, throwOnFailure = false, silent = false) {
     ? "正在与云端同步"
     : "正在更新日程";
   $("sync-progress-detail").textContent = push
-    ? "正在保存、拉取并上传，请稍候"
-    : "正在拉取云端最新内容，请稍候";
+    ? "正在交换本机与云端的更改"
+    : "正在获取云端的新更改";
   document.body.setAttribute("aria-busy", "true");
-  status(push ? "正在保存、拉取、推送…" : "启动时拉取远端…");
+  status(push ? "正在同步更改…" : "正在刷新云端日程…");
   try {
-    let result=await synchronize(settings, push);
-    // Migrate an existing local choice only after a successful pull proves there
-    // is no cloud preference. Never let a fresh device overwrite a remote choice.
-    if(!(await cloudPersona())) {
-      await saveCloudPersona(appearance.persona);
-      if(push) result=await synchronize(settings,true);
-    }
+    const result=await synchronize(settings, push);
     await refreshCloudPersona();
-    status(result);
+    status(typeof result === 'string' ? result : '已与云端同步');
     render();
   } catch (e) {
     status(e.message);
@@ -634,6 +718,25 @@ async function sync(push = true, throwOnFailure = false, silent = false) {
 function panelBusy() {
   return !initialized || locked || !!pendingActions || hasActiveWrites() || $("dialog").open || document.body.inert;
 }
+const backgroundSync = syncQueue({
+  enabled: () => settings.mode === 'cloud',
+  busy: () => panelBusy() || petDraft,
+  async run(push) {
+    if (!push) {
+      const binding = settings;
+      push = await hasPendingChanges(binding);
+      if (!push && !await remoteChanged(binding)) return;
+      if (binding !== settings || panelBusy() || petDraft) {
+        backgroundSync.refresh();
+        return;
+      }
+    }
+    await sync(push, true, true);
+  },
+  failed: error => status('自动同步稍后重试。' + error.message),
+});
+window.addEventListener('item-saved', () => backgroundSync.edited());
+window.addEventListener('online', () => backgroundSync.refresh());
 function publishPanel() {
   if(window.AndroidNative && initialized)
     call('panelSnapshot',petSnapshot(records(),appearance.persona,panelBusy())).catch(e=>status(e.message));
@@ -641,15 +744,8 @@ function publishPanel() {
 if(window.AndroidNative) {
   window.androidPanelRefresh=publishPanel;
   window.androidBackgroundPull=async()=>{
-    if(panelBusy() || !settings.url) { publishPanel(); return; }
-    locked=true;
-    try {
-      if(await remoteChanged(settings)) {
-        locked=false;
-        await sync(false,true,true);
-      }
-    } catch(e) { status('后台更新稍后重试：'+e.message); }
-    finally { locked=false;publishPanel(); }
+    await backgroundSync.refreshNow();
+    publishPanel();
   };
   window.androidPanelToggle=async command=>{
     let error='';
@@ -665,7 +761,11 @@ if(window.AndroidNative) {
   panelButton.onclick=()=>call('panelSettings').catch(e=>status(e.message));
   document.querySelector('.tools').append(panelButton);
 }
-$("sync").onclick = () => sync();
+$("sync").onclick = () => {
+  if (settings.mode !== 'cloud') { $("settings").click(); return; }
+  if (panelBusy()) { status('请先完成当前操作，再同步'); return; }
+  void sync().catch(error => status(error.message));
+};
 window.addEventListener('sync-progress', e => {
   $("sync-progress-detail").textContent=e.detail;
 });
@@ -677,7 +777,7 @@ const requestExit = createExitController({
     }
     freeze(true);
   },
-  hasPending: () => hasPendingChanges(settings),
+  hasPending: () => settings.mode === 'cloud' && hasPendingChanges(settings),
   synchronize: () => sync(true, true),
   confirm: (message) => window.confirm(message),
   finish: () => call("exit"),
@@ -716,10 +816,17 @@ function refreshColors() {
   }
 }
 setInterval(refreshColors, 60000);
-window.addEventListener("focus", refreshColors);
+function onResume() {
+  if (!initialized || document.hidden) return;
+  refreshColors();
+  backgroundSync.refresh();
+  void checkVersion();
+}
+window.addEventListener("focus", onResume);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshColors();
+  if (!document.hidden) onResume();
 });
+setInterval(() => { if (initialized && !document.hidden) void checkVersion(); }, 24 * 60 * 60 * 1000);
 $("backup").onclick = async () => {
   try {
     const exported = await call(
@@ -732,6 +839,8 @@ $("backup").onclick = async () => {
   }
 };
 $("import").onchange = async (e) => {
+  if (panelBusy()) { status('请先完成当前操作，再导入备份'); e.target.value = ''; return; }
+  pendingActions++;
   try {
     const data = JSON.parse(await e.target.files[0].text());
     if (
@@ -743,6 +852,7 @@ $("import").onchange = async (e) => {
       confirm("导入 " + data.operations.length + " 条历史记录？同ID不会重复。")
     ) {
       await importOps(data.operations);
+      backgroundSync.edited();
       if (data.format === "j-schedule-v2") {
         if (!Array.isArray(data.longTodoHeads))
           throw Error("长期TODO备份格式不正确");
@@ -752,21 +862,24 @@ $("import").onchange = async (e) => {
     }
   } catch (err) {
     status(err.message);
+  } finally {
+    pendingActions--;
+    e.target.value = "";
   }
-  e.target.value = "";
 };
 async function list(type) {
   dialog("多端修改冲突", type);
   $("form").querySelector("button[type=submit]").hidden = true;
-  for (const r of records().filter((r) =>
-    r.conflict && !r.deleted,
-  )) {
+  const conflicts = records().filter(r => r.conflict);
+  if (!conflicts.length) $("fields").append(text('p', '目前没有需要处理的版本冲突。'));
+  for (const r of conflicts) {
     const row = text("div", "", "listrow");
+    const titleItem = r.versions.find(v => !v.deleted)?.item || r.item;
     row.append(
       text(
         "strong",
-        (r.item.kind === "longtodo" ? "长期TODO · " : r.item.date + " ") +
-          r.item.title,
+        (titleItem.kind === "longtodo" ? "长期TODO · " : titleItem.date + " ") +
+          titleItem.title,
       ),
     );
     for (const v of r.versions) {
@@ -779,12 +892,17 @@ async function list(type) {
             (v.deleted ? "（已删除）" : ""),
         ),
       );
-      const b = text("button", "采用此版本");
+      const b = text("button", v.deleted ? "采用删除操作" : "采用此版本");
       b.type = "button";
       b.onclick = async () => {
-        await save(v.item, r, v.deleted);
-        $("dialog").close();
-        render();
+        if (locked || pendingActions) return;
+        pendingActions++;
+        try {
+          await save(v.item, r, v.deleted);
+          $("dialog").close();
+          render();
+        } catch (error) { status(error.message); }
+        finally { pendingActions--; }
       };
       row.append(b);
     }
@@ -794,24 +912,21 @@ async function list(type) {
 $("conflicts").onclick = () => list("conflicts");
 $("help").onclick = () => {
   dialog("操作指南", "help");
-  try {
-    const report=JSON.parse(localStorage.getItem('last-sync-performance')||'null');
-    if(report) $("fields").append(text('p', '最近同步：'+(report.ok?'成功':'失败')+'，总耗时 '+(report.totalMs/1000).toFixed(2)+' 秒；原生调用 '+report.bridge.calls+' 次。'+Object.entries(report.stages).map(([k,v])=>k+' '+v+'ms').join('；')));
-  } catch {}
   $("form").querySelector("button[type=submit]").hidden = true;
   for (const p of [
     "桌面左侧展示每日安排，右侧为长期TODO。手机在“每日安排”和“长期TODO”两个页面间切换。日期视图仅保留七日与单日，箭头分别移动一周或一天。七日日期导航与时间表使用相同的列宽和滚动区域。",
-    "长期TODO包含内容、可选DDL和备注。有DDL的未完成事项按截止日期排序，无DDL的独立显示。已完成默认折叠，仅显示按完成时间计算的近7天；更早记录按月份保留在仓库中，并包含在完整备份里。点击正文编辑，点击方框完成或恢复。",
+    "长期 TODO 可填写截止日期和备注。有截止日期的事项按到期顺序展示，其余事项单列。已完成事项折叠显示最近七天，更早的记录按月保存，可随备份导出。点击正文可以编辑，点击方框可以切换完成状态。",
     "上方为有时间范围的日程，下方为只有日期的TODO。每个日期的“＋日程”和“＋TODO”分别创建对应类型；表单内也可切换。日程必须填写开始与结束时间；TODO没有时间输入框。双击日程空白区域也可新增日程。",
     "已完成的日程和TODO一律浅绿（包括当天及提前完成）。未完成日程按本地日期与结束时间判断，结束时间已到则浅灰；无时间TODO在日期过去后浅灰。其余普通浅黄、重要浅红。不再单独给课程染色。启动、每分钟及切回应用时刷新颜色；日程和TODO前的方框都可直接勾选。",
     "在编辑事项中展开子项，可添加子日程和子 TODO。日期可跟随父项，也可单独指定。所有子项完成后父项自动完成，勾选或取消父项会一起更新子项。",
-    "安卓通知栏可以打开今日和长期清单。允许通知后返回桌面，联网时约每十五分钟检查云端分支。可在通知清单设置关闭，或点退出程序结束。",
+    "安卓通知栏可以打开今日和长期清单。允许通知后返回桌面，设备会在后台定期检查云端更新。可在通知清单设置关闭，或点退出程序结束。",
     "重复次数按每周一次展开，后续每个实例独立编辑。删除后不提供逐项恢复；同步保留最小删除标记，防止其他设备重新带回已删事项。",
-    "在设置输入同一个私有Git仓库、分支、用户名和访问令牌。每台设备的凭据本地加密，不上传；请只给令牌必要的仓库权限。",
-    "启动时先保存本机尚未提交的数据，再拉取；点击“与云端同步”提交→拉取/合并→推送。离线失败不会清除本地数据。",
-    "桌宠开启时，关闭桌面主窗口仅收起界面；通过托盘或工具中的“退出程序”完全退出。完全退出时，会检查未提交和已提交但未上传的更改。可选择同步后退出，或直接退出。同步失败会再次确认，不会默默丢失数据。安卓系统强制结束/划掉后台任务时无法弹窗，请先主动同步。",
-    "多端同时编辑同一事项会产生冲突，点击冲突查看各版本并选择。同步失败请检查网络、令牌权限和分支。不会强制推送或重置数据。",
-    "请定期导出备份。日程仓库不是加密仓库，仓库管理员和服务商可能读取日程；不要存储密码等秘密。",
+    "在云端同步设置中输入服务地址和本设备的授权码，点击“连接并同步”。旧版日程可以继续离线使用，首次配对时勾选合并，即可把本机已有日程带到云端。",
+    "日程会先保存在本机。启动、返回应用和恢复联网时会检查更新，连续修改会合并同步。需要立即同步时请点击“与云端同步”。",
+    "桌宠开启时，关闭桌面主窗口会收起界面。通过托盘或侧栏退出时，如有待上传的改动，可选择同步后退出。安卓系统强制结束任务时无法弹窗，请先主动同步。",
+    "多端同时编辑同一事项时，可以在“版本冲突”查看不同版本并选择保留的内容。同步失败时可先离线记录，恢复网络后重试。设备授权失效时请更换授权码。",
+    "程序每天检查一次新版，也可从侧栏或设置手动检查。选择“查看新版”可打开下载页，“明天提醒”延后一天，“忽略此版”仅跳过当前版本的自动提醒。",
+    "定期使用“导出备份”保存日程副本。设备授权码只用于云端配对，请单独保管。",
     "Windows数据在用户应用数据目录，安卓数据在应用内部存储。卸载前导出备份；安卓安装新版本需相同签名。桌面版桌宠运行期间提供无声提醒；安卓未增加系统闹钟。",
   ])
     $("fields").append(text("p", p));
@@ -828,6 +943,7 @@ $("help").onclick = () => {
     if (window.native.testing && !window.native.petTesting) {
       const { verifyNative } = await import("./smoke.mjs");
       verification = await verifyNative();
+      if (window.native.exitTesting) settings = await call('settings');
     }
     render();
     focusToday();
@@ -836,8 +952,7 @@ $("help").onclick = () => {
       days: document.querySelectorAll(".date-choice").length,
       items: records().length,
     });
-    if (settings.url) await sync(false);
-    else status("本地模式 · 先在设置配置私有仓库，再同步");
+    if (settings.mode !== 'cloud') status("本地模式 · 在设置中配对此设备，即可同步已有日程");
   } catch (e) {
     status(e.message);
   } finally {
@@ -845,4 +960,8 @@ $("help").onclick = () => {
     publishPanel();
     petConnection.publish();
   }
+  if (window.native.testing) return;
+  if (settings.mode === 'cloud') backgroundSync.refresh();
+  displayUpdate(releases.available());
+  void checkVersion();
 })();

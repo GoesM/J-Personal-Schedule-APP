@@ -64,7 +64,7 @@ run(path.join(java, "bin/javac.exe"), [
   jar,
   "-d",
   path.join(build, "classes"),
-  ...['MainActivity','PanelService','QuickPanel'].map(name=>path.join(base,'android/src/cn/goesm/jcalendar',name+'.java')),
+  ...['MainActivity','PanelService','QuickPanel','CloudClient'].map(name=>path.join(base,'android/src/cn/goesm/jcalendar',name+'.java')),
 ]);
 const classes = [];
 function walk(p) {

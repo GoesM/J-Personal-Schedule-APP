@@ -1,6 +1,6 @@
 /** Long TODO protocol v2. Content is partitioned by completion month; the small
  * per-device index contains only causal metadata, never titles/notes/history.
- * Each physical profile owns a private writer ID outside Git. Different devices
+ * Each physical profile owns a private writer ID outside the sync log. Devices
  * therefore never edit the same file. See docs/LONG_TODO_STORAGE.md.
  */
 import { heads, materialize, localDate, shift } from "./model.mjs";
@@ -262,7 +262,8 @@ export function createLongStore(io) {
       await publish([op]);
       return op;
     });
-  const exportHeads = async () => readContent(allCurrent());
+  const exportHeads = async (wanted = () => true) => readContent(allCurrent().filter(wanted));
+  const currentIds = () => allCurrent().map(h => h.id);
   const loadTrash = async () => {
     const extra = await readContent(allCurrent().filter((h) => h.deleted));
     loaded = [...new Map([...loaded, ...extra].map((o) => [o.id, o])).values()];
@@ -274,5 +275,5 @@ export function createLongStore(io) {
         await load();
       }
     });
-  return { load, records, save, exportHeads, loadTrash, importHeads };
+  return { load, records, save, exportHeads, currentIds, loadTrash, importHeads };
 }

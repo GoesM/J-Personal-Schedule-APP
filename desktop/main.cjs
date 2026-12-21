@@ -8,7 +8,8 @@ const {
 } = require("electron");
 const fs = require("fs/promises"),
   path = require("path");
-let win, root, profile,petHost;
+let win, root, profile,petHost, configuration = {};
+const cloudClient = require('./cloud.cjs');
 // Native Wayland restricts global positioning. Prefer XWayland when available.
 if(process.platform==='linux'&&process.env.WAYLAND_DISPLAY&&process.env.DISPLAY&&!app.commandLine.hasSwitch('ozone-platform'))app.commandLine.appendSwitch('ozone-platform','x11');
 // Public product name can change; the established profile location must not.
@@ -50,7 +51,7 @@ function profileFor(settings) {
     "profiles",
     settings.url
       ? createHash("sha256")
-          .update(settings.url + "\n" + (settings.branch || "main"))
+          .update(settings.url + "\n" + (settings.mode === "cloud" ? "cloud:" + settings.instance : settings.branch || "main"))
           .digest("hex")
           .slice(0, 24)
       : "offline",
@@ -142,71 +143,29 @@ ipcMain.handle("native", async (event, method, args) => {
       };
     }
     case "settings":
-      try {
-        return JSON.parse(
-          safeStorage.decryptString(
-            await fs.readFile(path.join(root, "settings.enc")),
-          ),
-        );
-      } catch {
-        return {};
-      }
+      return cloudClient.publicSettings(configuration);
+    case "latestRelease":
+      return cloudClient.latestRelease();
+    case "openRelease":
+      return shell.openExternal(cloudClient.releaseURL);
+    case "cloud":
+      return cloudClient.cloud(configuration, p);
     case "saveSettings": {
-      if (!safeStorage.isEncryptionAvailable())
-        throw Error("系统凭据加密不可用");
-      const next = profileFor(p);
-      await fs.mkdir(path.join(next, "repo", "ops"), { recursive: true });
-      if (next !== profile) {
-        const source = path.join(profile, "repo", "ops");
-        try {
-          for (const name of await fs.readdir(source)) {
-            if (!name.endsWith(".json")) continue;
-            await fs
-              .copyFile(
-                path.join(source, name),
-                path.join(next, "repo", "ops", name),
-                require("fs").constants.COPYFILE_EXCL,
-              )
-              .catch((e) => {
-                if (e.code !== "EEXIST") throw e;
-              });
-          }
-        } catch (e) {
-          if (e.code !== "ENOENT") throw e;
-        }
-      }
-      await fs.writeFile(
-        path.join(root, "settings.enc"),
-        safeStorage.encryptString(JSON.stringify(p)),
-      );
+      if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text')
+        throw Error("系统凭据加密不可用，请启用系统密钥环后重试");
+      const saved = cloudClient.configuration(p, configuration);
+      const next = profileFor(saved);
+      await fs.mkdir(next, { recursive: true });
+      const target = path.join(root, 'cloud-settings.enc');
+      const temp = target + '.' + randomUUID() + '.tmp';
+      try {
+        await fs.writeFile(temp, safeStorage.encryptString(JSON.stringify(saved)), {mode: 0o600, flag:'wx'});
+        await fs.rename(temp, target);
+      } finally { await fs.rm(temp, {force:true}); }
+      configuration = saved;
       profile = next;
       await petHost?.setBinding(path.basename(profile));
-      return;
-    }
-    case "http": {
-      const settings = JSON.parse(
-        safeStorage.decryptString(
-          await fs.readFile(path.join(root, "settings.enc")),
-        ),
-      );
-      const u = new URL(p.url);
-      if (u.protocol !== "https:" || u.origin !== new URL(settings.url).origin)
-        throw Error("禁止非仓库地址请求");
-      const r = await fetch(u, {
-        method: p.method,
-        headers: p.headers,
-        body: p.method === "POST" ? Buffer.from(p.body, "base64") : undefined,
-        redirect: "error",
-        signal: AbortSignal.timeout(60000),
-      });
-      return {
-        url: p.url,
-        method: p.method,
-        statusCode: r.status,
-        statusMessage: r.statusText,
-        headers: Object.fromEntries(r.headers),
-        body: Buffer.from(await r.arrayBuffer()).toString("base64"),
-      };
+      return cloudClient.publicSettings(saved);
     }
     case "export": {
       const r = await dialog.showSaveDialog(win, {
@@ -227,14 +186,20 @@ app.whenReady().then(async () => {
   app.setAppUserModelId('cn.goesm.jcalendar');
   appearanceManager = require('./personas.cjs').createPersonas({root, app, shell, getWindow: () => win, syncLinks: !smoke&&process.platform==='win32'});
   const appearance = await appearanceManager.read();
-  let configuration = {};
-  try {
-    configuration = JSON.parse(
-      safeStorage.decryptString(
-        await fs.readFile(path.join(root, "settings.enc")),
-      ),
-    );
-  } catch {}
+
+  // Leave the v1 credential file and its cache untouched for offline migration.
+  for (const name of ['cloud-settings.enc','settings.enc']) {
+    try {
+      configuration = JSON.parse(safeStorage.decryptString(await fs.readFile(path.join(root,name))));
+      break;
+    } catch (e) {
+      if (e.code !== 'ENOENT') {
+        dialog.showErrorBox('无法打开日程配置','无法解密本机设置。请使用原系统账号登录并检查系统密钥环。已保留本机数据。');
+        app.exit(1);
+        return;
+      }
+    }
+  }
   profile = profileFor(configuration);
   await fs.mkdir(profile, { recursive: true });
   win = new BrowserWindow({

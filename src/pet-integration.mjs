@@ -19,7 +19,7 @@ export function connectPet({bridge,getRows,save,isBusy,getPersona,render,openIte
   window.addEventListener('item-saved',e=>{
     publish();if(e.detail.effect)bridge.invoke('petEffect',[e.detail.effect]).catch(()=>{});
   });
-  // Hidden main window still owns data, reminder snapshots and Git operations.
+  // Hidden main window still owns data, reminder snapshots and cloud operations.
   setInterval(publish,15000);
   window.addEventListener('focus',publish);
   return {publish};

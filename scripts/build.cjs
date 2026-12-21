@@ -9,7 +9,6 @@ esbuild.buildSync({
   outfile: "dist/app.js",
   platform: "browser",
   target: "chrome120",
-  inject: ["src/browser-globals.mjs"],
 });
 fs.copyFileSync("src/index.html", "dist/index.html");
 const styles = ["style.css", "planner-header.css", "agenda-layout.css"];
@@ -49,7 +48,7 @@ function releaseDoc(source, destination) {
   const content = fs
     .readFileSync(source, "utf8")
     .replace(
-      /\]\((DEVELOPMENT|USAGE|ARCHITECTURE|CHANGELOG)\.md\)/g,
+      /\]\((DEVELOPMENT|USAGE|ARCHITECTURE|CHANGELOG|ANDROID-CLOUD|LONG_TODO_STORAGE)\.md\)/g,
       "](../docs/$1.md)",
     );
   fs.writeFileSync(destination, content);

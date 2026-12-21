@@ -1,0 +1,41 @@
+name: Publish server branch
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: schedule-server-branch
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Verify service
+        working-directory: server
+        run: |
+          bash -n install.sh
+          python3 -B -m unittest -v test_api
+      - name: Publish only the tracked server tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tree=$(git rev-parse HEAD:server)
+          parents=()
+          if git ls-remote --exit-code --heads origin deploy >/dev/null; then
+            git fetch origin refs/heads/deploy:refs/remotes/origin/deploy
+            if [[ $(git rev-parse 'origin/deploy^{tree}') = "$tree" ]]; then exit 0; fi
+            parents=(-p origin/deploy)
+          else
+            test "$?" = 2
+          fi
+          commit=$(git commit-tree "$tree" "${parents[@]}" -m "Server from $(git rev-parse HEAD)")
+          git push origin "$commit:refs/heads/deploy"

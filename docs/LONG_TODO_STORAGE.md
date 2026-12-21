@@ -1,12 +1,12 @@
-# 长期 TODO：数据协议与加载策略（1.3.0）
+# 长期 TODO 存储与加载策略
 
-长期 TODO 与原有 `ops/*.json` 日程日志隔离。旧日程和单日 TODO 的结构不变，不对真实数据执行迁移、删除或重写历史。
+长期 TODO 与原有 `ops/*.json` 日程日志隔离。旧日程和单日 TODO 的结构不变，v2.0.0 沿用此前的本机文件格式。
 
 ## 文件布局
 
 ```text
 本机 profile/
-├─ longtodo-device.json              # 本机写入身份，不进入 Git，也不进入备份
+├─ longtodo-device.json              # 本机写入身份，不上传，也不进入备份
 └─ repo/
    ├─ ops/<uuid>.json                # 原有日程与单日 TODO
    └─ longtodo/<device-uuid>/
@@ -17,7 +17,7 @@
          └─ 2026-10.json
 ```
 
-每台设备拥有自己的 active / index / 月归档。一次 Git 合并将不同设备的文件合并，不让多台离线设备争写一个全局清单。安装包不携带写入身份；切换仓库和导入备份也不复制身份。
+每台设备保留自己的写入身份与本地分区。HTTPS 同步传送 `long` 操作，由接收端导入本机存储。各端通过操作 ID 和祖先关系合并，云端数据库不保存客户端的索引和归档文件。
 
 `active.json` / 月归档结构为 `{format:'j-longtodo-v2',operations:{[operationId]:operation}}`。操作包含 `id,itemId,parents,ancestors,at,item,deleted`。item 包含 `kind:'longtodo',title,ddl,notes,done,completedAt,important`；`date/start/end` 为空，`ddl` 可为空。完成时间首次勾选时写入 ISO 时间，编辑已完成事项的备注不会刷新完成时间；取消完成清空完成时间。
 
@@ -42,10 +42,8 @@
 
 ## 备份与维护
 
-新备份格式为 `j-schedule-v2`，包含原有 `operations` 与 `longTodoHeads`（所有当前长期 TODO 版本，包括更早已完成和回收站记录及其因果祖先 ID）。完整导出按需读取旧月份；日常启动/同步不这样做。历史细节仍可从 Git 或月归档读取，备份不复制每次中间修改的完整内容。
+新备份格式为 `j-schedule-v2`，包含原有 `operations` 与 `longTodoHeads`（所有当前长期 TODO 版本，包括更早已完成和删除标记及其因果祖先 ID）。日常展示只加载所需月份；完整导出按需读取旧归档。客户端备份保存当前因果版本，服务端完整备份请使用 SQLite 在线备份命令。
 
-导入同时支持旧 `j-schedule-v1`；v2 长期版本写入导入设备自己的目录，保留 ID 和祖先关系，重复导入不会制造重复事项或复活被更新版本覆盖的旧记录。切换仓库使用同样的跨 profile 复制流程，保留旧目录和旧历史。
+导入同时支持旧 `j-schedule-v1`；v2 长期版本写入导入设备自己的目录，保留 ID 和祖先关系，重复导入不会制造重复事项或复活被更新版本覆盖的旧记录。切换云端服务时可选择合并本机已有事项。原配置的数据仍保留。
 
-1.3.0 将 `longtodo/` 一并加入 Git，仍执行 commit → fetch/merge → checkout → push；未初始化仓库的退出检查也涵盖长期 TODO。所有使用长期 TODO 的客户端应更新到 1.3.0；旧版不显示或导出新类别。
-
-`tests/long-store.test.mjs` 覆盖七日窗口、旧月份不读取、2,000 条旧完成内容仅两次读取、完成时间、恢复、备份、并发和故障提交点；`tests/git.test.mjs` 使用真实 smart HTTP 验证不同设备的归档同步与并发解决。
+服务端为接收的操作分配单调递增序号，客户端按游标分页获取更新。同一类型的同一个操作重传只记录一次。客户端测试见 `tests/long-store.test.mjs`，服务端分页、并发与去重测试见 `server/test_api.py`。

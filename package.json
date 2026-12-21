@@ -1,8 +1,8 @@
 {
   "name": "j-personal-schedule",
-  "version": "1.1.5",
+  "version": "2.0.0",
   "private": true,
-  "description": "离线优先、多设备 Git 同步的个人日程与 TODO",
+  "description": "支持私有云与多设备增量同步的个人日程与 TODO",
   "author": "GoesM",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -13,10 +13,6 @@
     "package:win": "npm run build && node scripts/package-win.cjs",
     "package:android": "npm run build && node scripts/android.cjs",
     "package:linux": "npm run build && node scripts/package-linux.cjs"
-  },
-  "dependencies": {
-    "buffer": "6.0.3",
-    "isomorphic-git": "1.42.2"
   },
   "devDependencies": {
     "electron": "44.4.1",

@@ -27,6 +27,7 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
   const dom = new JSDOM(html, {
     url: "https://app.test/",
     runScripts: "outside-only",
+    pretendToBeVisual: true,
   });
   const w = dom.window;
   w.TextEncoder = TextEncoder;
@@ -87,7 +88,6 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
     write: false,
     platform: "browser",
     target: "chrome120",
-    inject: ["src/browser-globals.mjs"],
   }).outputFiles[0].text;
   w.eval(bundle);
   await ready;
@@ -101,12 +101,13 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
     await until(() => !$("#dialog").open);
   }
   try {
+    await until(() => $("#status").textContent.includes("本地模式"));
     assert.equal($("#sync-overlay").hidden, true);
     $("#sync").click();
-    assert.equal($("#sync-overlay").hidden, false);
-    assert.equal(w.document.body.getAttribute("aria-busy"), "true");
-    await until(() => $("#sync-overlay").hidden);
-    assert.equal(w.document.body.hasAttribute("aria-busy"), false);
+    assert.equal($("#dialog").open, true);
+    assert.equal($("#formTitle").textContent, "云端同步设置");
+    assert.equal(input("importLocal").checked, true);
+    $("#cancel").click();
     assert.equal(w.document.querySelectorAll(".add-schedule").length, 7);
     const targetDate = $("#center").value;
     $(
@@ -334,7 +335,7 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
     assert.ok(
       ops.some((o) => o.item.kind === "schedule" && o.item.start === "13:20"),
     );
-    // No repo yet: saved operations still count as pending; declining sync exits.
+    // An unpaired device keeps its records offline and can exit immediately.
     let exitQuestion = "";
     w.confirm = (message) => {
       exitQuestion = message;
@@ -342,7 +343,7 @@ test("真实表单入口：新建→日程，TODO加号→无时间TODO，类型
     };
     w.dispatchEvent(new w.Event("native-exit-request"));
     await until(() => exitCount === 1);
-    assert.match(exitQuestion, /尚未上传/);
+    assert.equal(exitQuestion, "");
     assert.ok(
       ops.some(
         (o) => o.item.title === "无时间TODO" && !o.item.start && !o.item.end,

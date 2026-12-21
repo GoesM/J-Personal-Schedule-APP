@@ -23,6 +23,8 @@ password.txt
 repo/
 data/
 profiles/
+__pycache__/
+*.sqlite3*
 
 # One-off verification helpers for the author's private data repository.
 scripts/cloud-check.mjs

@@ -47,7 +47,14 @@ const bridge = `
   files.set('/repo/longtodo/'+longDevice+'/completed/2026-05.json',encode(JSON.stringify({format:'j-longtodo-v2',operations:completed})));
   let persona = localStorage.getItem('demo-persona') || 'ISTJ';
   const appearance=()=>({persona, platform:innerWidth<760?'android':'windows'});
+  const previewVersion = ${JSON.stringify(require('../package.json').version)};
   window.native={invoke:async(method,args)=>{const [p,v]=args;switch(method){case 'appearance':return appearance();case 'saveAppearance':persona=p;localStorage.setItem('demo-persona',p);return appearance();case 'personaShortcut':return '预览模式 · 未创建真实快捷方式';case 'settings':return {};case 'mkdir':dirs.add(p);return;case 'list':return [...files.keys(),...dirs].filter(x=>x.startsWith(p+'/')&&!x.slice(p.length+1).includes('/')).map(x=>x.slice(p.length+1));case 'read':if(!files.has(p))throw Error('ENOENT');return files.get(p);case 'write':files.set(p,v);return;case 'ready':return;case 'export':return true;case 'saveSettings':throw Error('预览模式不保存真实仓库凭据');default:throw Error('预览模式不执行远程同步');}}};
+  const invoke = window.native.invoke;
+  window.native.invoke = (method, args) => {
+    if (method === 'latestRelease') return Promise.resolve({tag_name:localStorage.getItem('demo-release') || 'v'+previewVersion});
+    if (method === 'openRelease') { window.demoReleaseOpened = true; return Promise.resolve(true); }
+    return invoke(method, args);
+  };
 })();`;
 const root = path.resolve("dist");
 const iconPaths = new Set(require("../src/persona-catalog.json").map(([id]) => "personas/" + id + "/icon-256.png"));

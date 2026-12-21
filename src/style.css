@@ -156,6 +156,20 @@ h3 {
 .persona-info summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .persona-info p, .persona-shortcut { margin-top: 8px; }
 .persona-shortcut { font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
+.release-banner {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap; flex: none;
+  padding: 7px 12px; border-radius: 10px; border: 1px solid #cbded7; background: #edf5f1;
+}
+.release-banner strong { margin-right: auto; padding: 3px 4px; color: #24594e; font-size: 13px; }
+.release-banner button { border: 0; background: transparent; color: #405d54; padding: 6px 8px; font-size: 12px; }
+.release-banner .release-open { background: var(--teal); color: white; font-weight: 600; }
+.settings-release, .settings-version, .merge-choice, .field:has(input[name="code"]) { grid-column: 1 / -1; }
+.settings-version { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; color: #52645f; font-size: 13px; }
+#fields > p.pairing-intro { margin: 0; }
+@media (max-width: 759px) {
+  .release-banner { gap: 2px; padding: 3px 6px; }
+  .release-banner button { min-height: 38px; padding-inline: 6px; }
+}
 @media (max-width: 759px) {
   #dialog:has(.persona-picker) { width: 100%; }
   #form:has(.persona-picker) #formTitle { padding: 16px 16px 12px; }

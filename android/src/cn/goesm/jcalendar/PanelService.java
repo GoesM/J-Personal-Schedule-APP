@@ -6,8 +6,8 @@ import android.net.*;
 import android.os.*;
 import org.json.*;
 
-// The foreground service owns the ongoing checklist notification. All Git and
-// item writes still go through the same WebView and revision checks as the main UI.
+// The foreground service owns the ongoing checklist notification. The WebView
+// shares the foreground sync queue, active profile and conflict checks.
 public class PanelService extends Service {
   static final int NOTICE=402;
   static final String CHANNEL="planner_checklist";

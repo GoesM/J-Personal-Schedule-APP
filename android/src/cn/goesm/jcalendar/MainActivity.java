@@ -11,7 +11,6 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
 import java.io.*;
-import java.net.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -60,6 +59,8 @@ public class MainActivity extends Activity {
   }
   private File root;
   private ExecutorService queue = Executors.newSingleThreadExecutor();
+  // A slow public release lookup must not delay local writes or cloud sync at startup.
+  private static final ExecutorService releaseChecks = Executors.newSingleThreadExecutor();
   private ValueCallback<Uri[]> fileCallback;
   private String exportText;
   private String exportId;
@@ -214,7 +215,9 @@ public class MainActivity extends Activity {
     String name = "offline";
     if (!value.isEmpty()) {
       byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-        (value + "\n" + config.optString("branch", "main")).getBytes("UTF-8")
+        (value + "\n" + ("cloud".equals(config.opt("mode"))
+          ? "cloud:" + config.getString("instance")
+          : config.optString("branch", "main"))).getBytes("UTF-8")
       );
       StringBuilder hex = new StringBuilder();
       for (byte b : digest) hex.append(String.format("%02x", b));
@@ -223,8 +226,12 @@ public class MainActivity extends Activity {
     return new File(root, "profiles/" + name);
   }
 
+  // All profile operations run on the serial bridge queue. Cache only the
+  // derived directory, so each file in a batch need not unlock the Keystore.
+  private File activeProfile;
   private File file(String p) throws Exception {
-    File directory = profile(settings());
+    if (activeProfile == null) activeProfile = profile(settings());
+    File directory = activeProfile;
     File f = new File(directory, p.replaceFirst("^/", ""));
     if (
       !f
@@ -234,29 +241,41 @@ public class MainActivity extends Activity {
     return f;
   }
 
-  private void saveSettings(JSONObject value) throws Exception {
-    File old = profile(settings()),
-      next = profile(value);
-    File dest = new File(next, "repo/ops");
-    dest.mkdirs();
-    if (!old.equals(next)) {
-      File source = new File(old, "repo/ops");
-      File[] files = source.listFiles();
-      if (files != null) for (File f : files)
-        if (f.getName().endsWith(".json")) {
-          File target = new File(dest, f.getName());
-          if (!target.exists()) Files.copy(f.toPath(), target.toPath());
-        }
+  // A legacy Git cache stays addressable by URL and branch; Git credentials
+  // and the cloud pairing code are never returned to the WebView.
+  private JSONObject publicSettings(JSONObject value) throws JSONException {
+    JSONObject display = new JSONObject();
+    if ("cloud".equals(value.opt("mode"))) {
+      return display.put("mode", "cloud").put("url", value.getString("url"))
+        .put("instance", value.getString("instance"));
     }
+    if (!value.optString("url").isEmpty()) display.put("mode", "legacy");
+    return display;
+  }
+
+  private void saveSettings(JSONObject input) throws Exception {
+    // Switching profiles only changes the pointer. The UI explicitly imports
+    // an old profile's data when pairing; automatic copying would mix accounts.
+    JSONObject value = CloudClient.config(input, settings(), true);
     Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
     c.init(Cipher.ENCRYPT_MODE, key());
     JSONObject x = new JSONObject()
       .put("iv", encode(c.getIV()))
       .put("data", encode(c.doFinal(value.toString().getBytes("UTF-8"))));
-    Files.write(
-      new File(root, "settings.enc").toPath(),
-      x.toString().getBytes("UTF-8")
-    );
+    android.util.AtomicFile target = settingsFile();
+    FileOutputStream stream = target.startWrite();
+    try {
+      stream.write(x.toString().getBytes("UTF-8"));
+      target.finishWrite(stream);
+      activeProfile = null;
+    } catch (IOException | RuntimeException failure) {
+      target.failWrite(stream);
+      throw failure;
+    }
+  }
+
+  private android.util.AtomicFile settingsFile() {
+    return new android.util.AtomicFile(new File(root, "settings.enc"));
   }
 
   private byte[] decode(String s) {
@@ -287,11 +306,13 @@ public class MainActivity extends Activity {
   }
 
   private JSONObject settings() throws Exception {
-    File f = new File(root, "settings.enc");
-    if (!f.exists()) return new JSONObject();
-    JSONObject x = new JSONObject(
-      new String(Files.readAllBytes(f.toPath()), "UTF-8")
-    );
+    byte[] encrypted;
+    try { encrypted = settingsFile().readFully(); }
+    catch (FileNotFoundException e) {
+      if (new File(root, "settings.enc").exists()) throw e;
+      return new JSONObject();
+    }
+    JSONObject x = new JSONObject(new String(encrypted, "UTF-8"));
     Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
     c.init(
       Cipher.DECRYPT_MODE,
@@ -307,7 +328,8 @@ public class MainActivity extends Activity {
 
     @JavascriptInterface
     public void invoke(String id, String method, String json) {
-      queue.execute(() -> {
+      Executor executor = "latestRelease".equals(method) ? releaseChecks : queue;
+      executor.execute(() -> {
         try {
           JSONArray a = new JSONArray(json);
           if (method.equals("export")) {
@@ -352,7 +374,13 @@ public class MainActivity extends Activity {
     File f;
     switch (m) {
       case "capabilities":
-        return new JSONObject().put("readBatch", true);
+        return new JSONObject().put("readBatch", true).put("writeBatch", true);
+      case "writeBatch": {
+        JSONArray batch = a.getJSONArray(0);
+        if (batch.length() > 32) throw new IOException("批量写入上限32个文件");
+        for (int i=0; i<batch.length(); i++) execute("write", batch.getJSONArray(i));
+        return null;
+      }
       case "readBatch": {
         JSONArray paths = a.getJSONArray(0);
         if (paths.length() > 32) throw new IOException("批量读取上限32个文件");
@@ -409,14 +437,14 @@ public class MainActivity extends Activity {
           .put("uid", 0)
           .put("gid", 0);
       case "settings":
-        return settings();
+        return publicSettings(settings());
       case "appearance":
         return appearance();
       case "saveAppearance":
         return saveAppearance(p);
       case "saveSettings":
         saveSettings(a.getJSONObject(0));
-        return null;
+        return publicSettings(settings());
       case "panelSnapshot":
         JSONObject snapshot=a.getJSONObject(0);
         runOnUiThread(()->PanelService.receive(snapshot));return null;
@@ -440,58 +468,17 @@ public class MainActivity extends Activity {
           startActivityForResult(i, 3);
         });
         return null;
+      case "cloud":
+        return CloudClient.call(a.getJSONObject(0), settings());
+      case "latestRelease":
+        return CloudClient.latestRelease();
+      case "openRelease":
+        try {
+          startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(CloudClient.RELEASE_PAGE)));
+        } catch (ActivityNotFoundException e) { throw new IOException("未找到可打开发布页面的浏览器。"); }
+        return null;
       case "http":
-        JSONObject req = a.getJSONObject(0);
-        URL u = new URL(req.getString("url")),
-          configured = new URL(settings().getString("url"));
-        if (
-          !u.getProtocol().equals("https") ||
-          !u.getHost().equals(configured.getHost()) ||
-          u.getPort() != configured.getPort()
-        ) throw new IOException("禁止非仓库地址请求");
-        HttpURLConnection h = (HttpURLConnection) u.openConnection();
-        h.setInstanceFollowRedirects(false);
-        h.setConnectTimeout(30000);
-        h.setReadTimeout(60000);
-        h.setRequestMethod(req.getString("method"));
-        JSONObject headers = req.getJSONObject("headers");
-        for (Iterator<String> it = headers.keys(); it.hasNext(); ) {
-          String k = it.next();
-          h.setRequestProperty(k, headers.getString(k));
-        }
-        if (req.getString("method").equals("POST")) {
-          h.setDoOutput(true);
-          try (OutputStream out = h.getOutputStream()) {
-            out.write(decode(req.getString("body")));
-          }
-        }
-        int code = h.getResponseCode();
-        JSONObject responseHeaders = new JSONObject();
-        for (Map.Entry<String, List<String>> entry : h
-          .getHeaderFields()
-          .entrySet())
-          if (entry.getKey() != null) responseHeaders.put(
-            entry.getKey().toLowerCase(Locale.ROOT),
-            String.join(",", entry.getValue())
-          );
-        InputStream input =
-          code >= 400 ? h.getErrorStream() : h.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (input != null) {
-          byte[] buffer = new byte[8192];
-          int n;
-          while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
-          input.close();
-        }
-        JSONObject response = new JSONObject()
-          .put("url", u.toString())
-          .put("method", req.getString("method"))
-          .put("statusCode", code)
-          .put("statusMessage", h.getResponseMessage())
-          .put("headers", responseHeaders)
-          .put("body", encode(out.toByteArray()));
-        h.disconnect();
-        return response;
+        throw new IOException("Git 联网同步已停用，请在设置中配对云服务。");
       default:
         throw new IOException("未知操作");
     }

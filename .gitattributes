@@ -1,2 +1,4 @@
 # The cached pet assets are verified byte for byte against assets/pet/source.json.
 assets/pet/* -text
+server/* text eol=lf
+.github/workflows/*.yml text eol=lf

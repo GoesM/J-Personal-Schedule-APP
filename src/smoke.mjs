@@ -8,9 +8,8 @@ import {
   importOps,
   exportBackup,
   importLongHeads,
-  fs,
 } from "./store.mjs";
-import git from "isomorphic-git";
+
 import { localDate } from "./model.mjs";
 import { personas } from "./personas.mjs";
 const check = (value, message) => {
@@ -18,10 +17,13 @@ const check = (value, message) => {
 };
 export async function verifyNative() {
   for (const [id] of personas) {
-    await call('saveAppearance', id);
-    check((await call('appearance')).persona === id, '原生图标切换与持久化 ' + id);
+    await call("saveAppearance", id);
+    check(
+      (await call("appearance")).persona === id,
+      "原生图标切换与持久化 " + id,
+    );
   }
-  await call('saveAppearance', 'ISTJ');
+  await call("saveAppearance", "ISTJ");
   const date = localDate();
   await save({ title: "测试TODO", date, kind: "todo" });
   await save({
@@ -44,15 +46,6 @@ export async function verifyNative() {
   check(records().filter((r) => !r.deleted).length === 2, "恢复与重读");
   await importOps([...operations]);
   check(records().length === 2, "重复导入不增项");
-  await git.init({ fs, dir: "/repo", defaultBranch: "main" });
-  await git.add({ fs, dir: "/repo", filepath: "ops" });
-  const oid = await git.commit({
-    fs,
-    dir: "/repo",
-    message: "Isolated browser Git smoke test",
-    author: { name: "Smoke", email: "test@local.invalid" },
-  });
-  check(/^[0-9a-f]{40}$/.test(oid), "浏览器Git实际索引和提交");
   await save({
     kind: "longtodo",
     title: "测试长期TODO",
@@ -67,29 +60,29 @@ export async function verifyNative() {
     records().find((r) => r.item.kind === "longtodo").item.done,
     "长期TODO月归档重读",
   );
-  const longHeads = (await exportBackup()).longTodoHeads;
-  await call("saveSettings", {
-    url: "https://example.invalid/test.git",
-    branch: "main",
-    user: "test",
-    token: "unit-test-placeholder",
-  });
-  check(
-    (await call("settings")).token === "unit-test-placeholder",
-    "原生凭据加解密",
-  );
+  const backup = await exportBackup();
+  const config = {
+    mode: "cloud",
+    url: "https://example.invalid/test",
+    code: "js1.ca." + "a".repeat(43),
+    instance: crypto.randomUUID(),
+  };
+  await call("saveSettings", config);
+  const view = await call("settings");
+  check(view.instance === config.instance && !view.code, "凭据不回显");
   await load();
-  await importLongHeads(longHeads);
-  check(records().length === 3, "仓库切换保留日程和长期TODO");
-  await call("saveSettings", {});
+  check(records().length === 0, "设备数据隔离");
+  await importOps(backup.operations);
+  await importLongHeads(backup.longTodoHeads);
   await load();
+  check(records().length === 3, "本机迁移保留日程和长期TODO");
   return {
     crud: true,
     reload: true,
     backupDedup: true,
     encryptedSettings: true,
     profileSwitch: true,
-    browserGitCommit: true,
+    cloudProfileIsolation: true,
     longTodoArchive: true,
     nativePersonas: true,
   };
