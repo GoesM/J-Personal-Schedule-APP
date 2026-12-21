@@ -12,11 +12,12 @@ import {
 } from "./store.mjs";
 import git from "isomorphic-git";
 import { localDate } from "./model.mjs";
+import { personas } from "./personas.mjs";
 const check = (value, message) => {
   if (!value) throw Error("SMOKE_FAIL: " + message);
 };
 export async function verifyNative() {
-  for (const id of ['INTJ','ENTJ','INFJ','ENFJ','ISTJ','ESTJ','ISFJ','ESFJ']) {
+  for (const [id] of personas) {
     await call('saveAppearance', id);
     check((await call('appearance')).persona === id, '原生图标切换与持久化 ' + id);
   }

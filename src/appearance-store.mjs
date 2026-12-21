@@ -1,3 +1,8 @@
+import catalog from "./persona-catalog.json" with { type: "json" };
+
+const known = new Set(catalog.map(([id]) => id));
+const choice = entry => entry?.mbti ?? entry?.persona;
+
 // Immutable preference operations avoid Git conflicts when devices edit offline.
 // Logical revision beats device clock skew; UUID is a deterministic concurrent tie-break.
 export function createAppearanceStore({read, write, list, mkdir, uuid = () => crypto.randomUUID()}) {
@@ -8,19 +13,29 @@ export function createAppearanceStore({read, write, list, mkdir, uuid = () => cr
     for(const name of await list(dir)) {
       if(!/^appearance-[a-zA-Z0-9-]+\.json$/.test(name)) continue;
       const op=JSON.parse(await read(dir+'/'+name));
-      if(!['INTJ','ENTJ','INFJ','ENFJ','ISTJ','ESTJ','ISFJ','ESFJ'].includes(op.persona) || !Number.isSafeInteger(op.revision) || op.revision<1 || typeof op.id!=='string') throw Error('云端形象配置格式错误');
+      if (!known.has(op?.persona) || !known.has(choice(op)) ||
+          !Number.isSafeInteger(op.revision) || op.revision < 1 || typeof op.id !== 'string') {
+        throw Error('云端形象配置格式错误');
+      }
       values.push(op);
     }
     return values.sort((a,b)=>a.revision-b.revision || a.id.localeCompare(b.id));
   }
   return {
-    read:async()=> (await entries()).at(-1)?.persona,
+    read:async()=> choice((await entries()).at(-1)),
     save:async(persona)=> {
-      if(!['INTJ','ENTJ','INFJ','ENFJ','ISTJ','ESTJ','ISFJ','ESFJ'].includes(persona)) throw Error('未知人物图标');
-      const all=await entries();
-      if(all.at(-1)?.persona===persona) return;
-      const id=uuid();
-      await write(`${dir}/appearance-${id}.json`,JSON.stringify({id,revision:(all.at(-1)?.revision||0)+1,persona}));
+      if (!known.has(persona)) throw Error('未知人物图标');
+      const previous = (await entries()).at(-1);
+      if (choice(previous) === persona) return;
+      const id = uuid();
+      const entry = { id, revision: (previous?.revision || 0) + 1, persona };
+      // Clients through 1.1.4 reject any preference file with a P-type in
+      // "persona". Keep their last usable icon there until they upgrade.
+      if (persona.endsWith("P")) {
+        entry.mbti = persona;
+        entry.persona = previous?.persona.endsWith("J") ? previous.persona : "ISTJ";
+      }
+      await write(`${dir}/appearance-${id}.json`, JSON.stringify(entry));
     },
   };
 }

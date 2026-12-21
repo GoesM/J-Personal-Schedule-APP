@@ -13,7 +13,9 @@ $config = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'j-persona
 if (Test-Path -LiteralPath $config) {
   try {
     $candidate = (Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).persona
-    if ($candidate -in @('INTJ','ENTJ','INFJ','ENFJ','ISTJ','ESTJ','ISFJ','ESFJ')) { $persona = $candidate }
+    $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/persona-catalog.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+    $knownIds = $catalog | ForEach-Object { $_[0] }
+    if ($candidate -cin $knownIds) { $persona = $candidate }
   } catch { Write-Warning 'Cannot read local appearance; using default icon.' }
 }
 $iconFolder = Join-Path $releaseRoot 'icons'

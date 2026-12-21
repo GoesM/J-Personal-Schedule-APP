@@ -6,32 +6,64 @@
       "name": "建筑师"
     },
     {
+      "id": "INTP",
+      "name": "逻辑学家"
+    },
+    {
       "id": "ENTJ",
       "name": "指挥官"
+    },
+    {
+      "id": "ENTP",
+      "name": "辩论家"
     },
     {
       "id": "INFJ",
       "name": "提倡者"
     },
     {
+      "id": "INFP",
+      "name": "调停者"
+    },
+    {
       "id": "ENFJ",
       "name": "主人公"
+    },
+    {
+      "id": "ENFP",
+      "name": "竞选者"
     },
     {
       "id": "ISTJ",
       "name": "物流师"
     },
     {
-      "id": "ESTJ",
-      "name": "总经理"
-    },
-    {
       "id": "ISFJ",
       "name": "守卫者"
     },
     {
+      "id": "ESTJ",
+      "name": "总经理"
+    },
+    {
       "id": "ESFJ",
       "name": "执政官"
+    },
+    {
+      "id": "ISTP",
+      "name": "鉴赏家"
+    },
+    {
+      "id": "ISFP",
+      "name": "探险家"
+    },
+    {
+      "id": "ESTP",
+      "name": "企业家"
+    },
+    {
+      "id": "ESFP",
+      "name": "表演者"
     }
   ],
   "states": [

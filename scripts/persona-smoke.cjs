@@ -13,7 +13,7 @@ app.whenReady().then(async()=>{
     for(const link of links) assert.ok(shell.writeShortcutLink(link,'create',{target,args}));
     const manager=createPersonas({root,app:{isPackaged:true,getPath:()=>desktop},shell,
       executable:path.join(release,'windows-test','win-unpacked','J.exe'),getWindow:()=>({setIcon(){}})});
-    for(const persona of ['INFJ','ENTJ']) {
+    for(const [persona] of require('../src/persona-catalog.json')) {
       assert.equal((await manager.save(persona)).shortcutWarning,'');
       for(const link of links) {
         const value=shell.readShortcutLink(link);

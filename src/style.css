@@ -112,15 +112,63 @@ h3 {
 .delete-confirm p { margin: 0 0 10px; }
 .delete-confirm button { margin-right: 8px; }
 .brand-icon img { width: 100%; height: 100%; object-fit: contain; }
-.persona-picker { grid-column: 1 / -1; border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.persona-picker legend { padding: 0 0 16px; font-weight: 600; }
-.persona-picker label { position: relative; display: flex; align-items: center; flex-direction: column; gap: 5px; padding: 12px 4px; border: 2px solid #e4e9e7; border-radius: 14px; cursor: pointer; background: #fff; }
-.persona-picker label:has(input:checked) { border-color: #287b70; background: #edf7f2; }
-.persona-picker label:focus-within { outline: 3px solid #9cc9bf; outline-offset: 2px; }
-.persona-picker input { position: absolute; top: 7px; right: 7px; width: 15px; height: 15px; accent-color: #287b70; }
-.persona-picker span { font-size: 12px; color: #667672; }
-.persona-shortcut { grid-column: 1 / -1; }
-@media(max-width: 480px) { .persona-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Only the list scrolls, so a selection can be saved from any row. */
+#dialog:has(.persona-picker) { width: min(740px, 96vw); max-height: 92dvh; padding: 0; overflow: hidden; }
+#form:has(.persona-picker) { display: flex; flex-direction: column; max-height: 92dvh; }
+#form:has(.persona-picker) #formTitle { margin: 0; padding: 20px 24px 14px; border-bottom: 1px solid var(--line); }
+#form:has(.persona-picker) #fields {
+  display: flex; flex-direction: column; gap: 14px; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px;
+}
+#form:has(.persona-picker) footer {
+  position: static; flex-shrink: 0; margin: 0; padding: 12px 24px;
+  align-items: center; border-top: 1px solid var(--line);
+}
+.persona-picker { display: grid; gap: 15px; min-inline-size: 0; flex: none; border: 0; padding: 0; margin: 0; }
+.persona-family { --family-color: #84679b; }
+.persona-family[data-family=NF] { --family-color: #548768; }
+.persona-family[data-family=SJ] { --family-color: #507f99; }
+.persona-family[data-family=SP] { --family-color: #ad8139; }
+.persona-family h3 {
+  display: flex; gap: 7px; align-items: center; margin: 0 0 6px;
+  font-size: 13px; line-height: 1.4; letter-spacing: 0;
+}
+.persona-family h3::before { content: ""; width: 4px; height: 12px; border-radius: 3px; background: var(--family-color); }
+.persona-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.persona-option {
+  position: relative; display: flex; align-items: center; gap: 9px;
+  min-width: 0; padding: 10px 19px 10px 8px; border: 1px solid #dce5e2;
+  border-radius: 11px; background: #fff; cursor: pointer;
+}
+.persona-option img { flex: none; width: 48px; height: 48px; object-fit: contain; }
+.persona-caption { display: grid; gap: 2px; min-width: 0; color: #52645f; font-size: 12px; line-height: 1.3; }
+.persona-caption strong { color: #263b43; font-size: 14px; letter-spacing: .03em; }
+.persona-option input {
+  position: absolute; top: 5px; right: 5px; width: 14px; height: 14px;
+  margin: 0; padding: 0; accent-color: var(--teal); cursor: pointer;
+}
+.persona-option:has(input:checked) { background: #edf6f3; border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.persona-option:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
+.persona-option input:focus-visible { outline: none; }
+@media (hover: hover) { .persona-option:hover { border-color: #82a59b; } }
+.persona-info { color: #52645f; font-size: 12px; line-height: 1.6; }
+.persona-info summary { width: fit-content; color: var(--teal); cursor: pointer; }
+.persona-info summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.persona-info p, .persona-shortcut { margin-top: 8px; }
+.persona-shortcut { font-size: 12px; max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 759px) {
+  #dialog:has(.persona-picker) { width: 100%; }
+  #form:has(.persona-picker) #formTitle { padding: 16px 16px 12px; }
+  #form:has(.persona-picker) #fields { padding: 14px 14px 12px; }
+  #form:has(.persona-picker) footer { padding: 9px 16px max(9px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 620px) {
+  .persona-picker { gap: 11px; }
+  .persona-options { gap: 5px; }
+  .persona-option { flex-direction: column; justify-content: center; gap: 4px; padding: 6px 1px; text-align: center; }
+  .persona-option img { width: 40px; height: 40px; }
+  .persona-option input { top: 4px; right: 4px; width: 12px; height: 12px; }
+}
 .brand-icon {
   display: grid;
   place-items: center;

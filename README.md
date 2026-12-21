@@ -20,7 +20,11 @@
 > **本软件需要一定 Git 使用基础。** 你需要能创建私有仓库、获取 HTTPS 仓库地址，并理解分支和读写访问令牌的配置。
 > 客户端内置 Git 引擎，**无需安装 Git，也无需手动敲 Git 命令**；“开箱即用”指解压或安装后即可运行，跨设备同步仍需配置自己的仓库。首次使用请先阅读 [下载与使用教程](docs/USAGE.md)。
 
-## v1.1 · 树形子项与可调侧栏
+## v1.1.5 · 全部 16 种 MBTI 形象
+
+在“个性化图标”里选择形象，保存后点击“与云端同步”，其他设备就能在同步时应用同一选择。桌面端的桌宠也会跟随切换。新版还支持拖动同级子项调整顺序，单日时间轴会随窗口宽度伸缩。[下载 v1.1.5](https://github.com/GoesM/J-Personal-Schedule-APP/releases/tag/v1.1.5) · [图标与同步说明](docs/PERSONAS.md)
+
+### v1.1 · 树形子项与可调侧栏
 
 在日程和当日 TODO 下添加直接子项，在长期 TODO 下逐级展开清单并勾选。桌面端可拖动分隔线调整长期 TODO 的宽度。参与编辑多层子项的设备请一同升级。[下载 v1.1](https://github.com/GoesM/J-Personal-Schedule-APP/releases/tag/v1.1) · [上一版 v1.0.9](https://github.com/GoesM/J-Personal-Schedule-APP/releases/tag/v1.0.9)
 

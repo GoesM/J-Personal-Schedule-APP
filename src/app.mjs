@@ -459,7 +459,7 @@ $("form").onsubmit = async (e) => {
       ? '图标已保存；快捷方式更新失败：' + appearance.shortcutWarning : "已保存到本机");
   } catch (e) {
     status(e.message);
-    if (mode === "item") {
+    if (mode === "item" || mode === "appearance") {
       $("form-error").textContent = e.message;
       $("form-error").hidden = false;
     }
@@ -567,14 +567,17 @@ $("settings").onclick = () => {
   );
 };
 $("appearance").onclick = () => {
-  dialog('个性化图标', 'appearance');
-  $("fields").append(personaPicker(appearance.persona));
-  $("fields").append(text('p', appearance.platform === 'android'
-    ? '保存后更新应用内与桌面启动图标；桌面可能需要几秒刷新。形象随“与云端同步”上传；使用同一仓库和分支的设备会自动应用。'
-    : '保存后更新应用内与窗口图标。EXE 文件图标固定为默认形象；桌面可使用个性化快捷方式。形象随“与云端同步”上传；使用同一仓库和分支的设备会自动应用。'));
+  dialog('选择 MBTI 图标', 'appearance');
+  const picker = personaPicker(appearance.persona);
+  const info = document.createElement('details');
+  info.className = 'persona-info';
+  info.append(text('summary', '图标应用与同步'));
+  info.append(text('p', '保存后，点击“与云端同步”即可上传形象。连接同一仓库及分支的设备会在同步时应用。'));
   if (appearance.platform === 'windows') {
-    const button = text('button', '创建或修复桌面快捷方式');
-    button.type = 'button'; button.className = 'persona-shortcut';
+    info.append(text('p', '保存或同步形象后，窗口、release 入口和对应的桌面快捷方式都会更新。EXE 文件本身使用默认图标。'));
+    const button = text('button', '用已保存的图标创建或修复桌面快捷方式');
+    button.type = 'button';
+    button.className = 'persona-shortcut';
     button.onclick = async () => {
       button.disabled = true;
       try {
@@ -584,9 +587,13 @@ $("appearance").onclick = () => {
       } catch (error) { button.textContent = error.message; }
       finally { button.disabled = false; }
     };
-    $("fields").append(button, text('p', '保存或同步形象后，release 入口及桌面上指向本程序的快捷方式自动换图标，无需重新创建。启动时也会检查补齐。此按钮仅用于额外创建一个快捷方式；移动整个 release 目录后需修复入口。'));
+    info.append(button);
+  } else if (appearance.platform === 'android') {
+    info.append(text('p', '保存后会更新应用内图标和桌面启动图标。手机桌面可能需要几秒钟刷新。'));
   }
-  $("fields").append(text('p', '人物素材：16Personalities / NERIS Analytics Limited；日程组合图标来自本地 J 人形象设计包。'));
+  info.append(text('p', '人物素材来自 16Personalities / NERIS Analytics Limited，组合图标来自本地形象设计包。'));
+  $("fields").append(picker, info);
+  picker.querySelector('input:checked').focus();
 };
 async function sync(push = true, throwOnFailure = false, silent = false) {
   if (locked) throw Error("正在同步，请稍候");

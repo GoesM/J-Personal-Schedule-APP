@@ -63,19 +63,21 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> fileCallback;
   private String exportText;
   private String exportId;
-  private static final String[] PERSONAS = {"INTJ","ENTJ","INFJ","ENFJ","ISTJ","ESTJ","ISFJ","ESFJ"};
 
   private JSONObject appearance() throws Exception {
     return new JSONObject().put("persona", getSharedPreferences("appearance", MODE_PRIVATE).getString("persona", "ISTJ")).put("platform", "android");
   }
 
   private JSONObject saveAppearance(String id) throws Exception {
-    if (!Arrays.asList(PERSONAS).contains(id)) throw new IllegalArgumentException("未知人物图标");
+    // The build generates this array from the same catalog used by the appearance picker.
+    int catalog = getResources().getIdentifier("persona_ids", "array", getPackageName());
+    String[] personas = getResources().getStringArray(catalog);
+    if (!Arrays.asList(personas).contains(id)) throw new IllegalArgumentException("未知人物图标");
     PackageManager manager = getPackageManager();
     // Enable destination first: a launcher entry remains available even if interrupted.
     manager.setComponentEnabledSetting(new ComponentName(this, getPackageName() + ".Icon" + id),
       PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
-    for (String other : PERSONAS) {
+    for (String other : personas) {
       if (!other.equals(id)) manager.setComponentEnabledSetting(new ComponentName(this, getPackageName() + ".Icon" + other),
         PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
     }

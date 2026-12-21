@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {JSDOM} from 'jsdom';
 import {personas, normalizePersona, personaPicker, applyPersona} from '../src/personas.mjs';
+import {createAppearanceStore} from '../src/appearance-store.mjs';
 const require = createRequire(import.meta.url);
 const {createPersonas} = require('../desktop/personas.cjs');
 test('refresh updates release and renamed desktop copies, preserves targets and unrelated links', async()=>{
@@ -36,17 +37,45 @@ test('refresh updates release and renamed desktop copies, preserves targets and 
     assert.equal(links.get(path.join(desktop,'renamed.lnk')).args,'"'+launcher+'"');
   } finally {await fs.rm(root,{recursive:true,force:true});}
 });
-test('eight accessible choices, safe default, selected brand', () => {
+test('all 16 MBTI choices are unique, labelled, and recognized by both renderers', () => {
   const dom = new JSDOM('<span class="brand-icon"></span>');
   globalThis.document = dom.window.document;
   try {
-    assert.equal(personas.length,8); assert.equal(normalizePersona('../bad'), 'ISTJ');
-    const picker = personaPicker('ENFJ'); document.body.append(picker);
-    assert.equal(picker.querySelectorAll('input[type=radio]').length,8);
-    assert.equal(picker.querySelector('input:checked').value,'ENFJ');
-    applyPersona('ENFJ'); assert.match(document.querySelector('.brand-icon img').src,/ENFJ/);
-    for(const [id] of personas) assert.ok(picker.querySelector(`input[value=${id}]`).closest('label').textContent.includes(id));
+    assert.equal(normalizePersona('../bad'), 'ISTJ');
+    const picker = personaPicker('ENFP'); document.body.append(picker);
+    const ids = [...picker.querySelectorAll('input[type=radio]')].map(r => r.value);
+    assert.equal(ids.length, 16);
+    assert.equal(new Set(ids).size, 16);
+    assert.equal(picker.querySelector('input:checked').value,'ENFP');
+    const {normalize} = require('../desktop/personas.cjs');
+    for (const id of ids) {
+      assert.match(id, /^[EI][NS][TF][JP]$/);
+      assert.equal(normalize(id), id);
+      assert.ok(picker.querySelector(`input[value=${id}]`).closest('label').textContent.includes(id));
+      applyPersona(id);
+      assert.equal(document.querySelector('.brand-icon img').getAttribute('src'), 'personas/' + id + '/icon-256.png');
+    }
   } finally { delete globalThis.document; dom.window.close(); }
+});
+test('P choices survive sync without breaking the J-only preference reader', async () => {
+  const files = new Map();
+  const store = createAppearanceStore({
+    mkdir: async () => {},
+    list: async () => [...files.keys()],
+    read: async path => files.get(path.split('/').at(-1)),
+    write: async (path, text) => files.set(path.split('/').at(-1), text),
+  });
+  const choices = ['INFP', 'ISFJ', 'INTP', 'ENFP', ...personas.map(([id]) => id)];
+  for (const id of choices) {
+    await store.save(id);
+    assert.equal(await store.read(), id);
+    const record = JSON.parse([...files.values()].at(-1));
+    assert.match(record.persona, /^[EI][NS][TF]J$/);
+    const count = files.size;
+    await store.save(id);
+    assert.equal(files.size, count);
+  }
+  await assert.rejects(store.save('XXXX'), /未知人物/);
 });
 test('device-local persistence and shortcut icons survive upgrades without touching repository settings', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'j-persona-test-'));

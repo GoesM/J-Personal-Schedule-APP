@@ -1,10 +1,10 @@
 {
-  "source": "J人形象设计/pet",
+  "source": "J人形象设计/pet + src/team-characters.js",
   "version": "1.0.0",
   "sha256": {
-    "pet-data.js": "c45e4d4e1cd158709cb24f416d4bed39191594c6c2bf3133a66dd0f0267f53c3",
-    "pet-runtime.js": "176ba0d6d641bf043318f6594f90a5b2e1c3804eb9080cf449190dd6a602c7e1",
-    "manifest.json": "f490a7a22a0e38231fdcb3d22589bd40f898f2a641992e9168db3739310c7686",
-    "NOTICE.md": "79f685e42909e7f2fd9d718b3caa93145dfa1b78f2eb6b2d86b683ef1f396f41"
+    "pet-data.js": "adc974c3e7ed3cb218e4c19e74217b2f7ad50e7f277ce09b5fea2f0e882b1bc4",
+    "pet-runtime.js": "61eb7b9d8130eff7b3ba6cd786c337c8541512fdab521d485c493b18b13f5087",
+    "manifest.json": "523364e2f483d349c86c1144a1351ddc9385794189fa5de584ea0c16e4729d6b",
+    "NOTICE.md": "319b085e044a0eab3f7ff0223347cc206c9f42a8a5a2f097bd46170169346a9a"
   }
 }

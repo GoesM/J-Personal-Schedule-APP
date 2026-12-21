@@ -108,12 +108,12 @@ app.whenReady().then(async () => {
         const grid=document.querySelector('.persona-picker');
         return {count:grid.querySelectorAll('input').length, loaded:[...grid.querySelectorAll('img')].every(i=>i.complete&&i.naturalWidth>0), overflow:grid.scrollWidth>grid.clientWidth+1};
       })()`);
-      assert.equal(iconCheck.count,8); assert.equal(iconCheck.loaded,true); assert.equal(iconCheck.overflow,false);
+      assert.equal(iconCheck.count,16); assert.equal(iconCheck.loaded,true); assert.equal(iconCheck.overflow,false);
       fs.writeFileSync(path.join(out, name + '-personas.png'), (await win.webContents.capturePage()).toPNG());
       await win.webContents.executeJavaScript(`document.getElementById('cancel').click()`);
-      await win.webContents.executeJavaScript(`document.getElementById('appearance').click();document.querySelector('input[name=persona][value=INTJ]').click();document.getElementById('form').requestSubmit();`);
+      await win.webContents.executeJavaScript(`document.getElementById('appearance').click();document.querySelector('input[name=persona][value=ESFP]').click();document.getElementById('form').requestSubmit();`);
       await pause(120);
-      assert.equal(await win.webContents.executeJavaScript(`!document.getElementById('dialog').open && document.querySelector('.brand-icon img').src.includes('/INTJ/')`),true);
+      assert.equal(await win.webContents.executeJavaScript(`!document.getElementById('dialog').open && document.querySelector('.brand-icon img').src.includes('/ESFP/')`),true);
       const layout = await win.webContents.executeJavaScript(
         `(() => { const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right};};return {view:document.body.dataset.view,width:innerWidth,height:innerHeight,bodyWidth:document.body.scrollWidth,calendar:rect('#calendar'),toolbar:rect('.planner-toolbar'),events:[...document.querySelectorAll('.event')].map(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,title:e.querySelector('strong').textContent})),dates:document.querySelectorAll('.date-choice').length}; })()`,
       );

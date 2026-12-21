@@ -1,7 +1,7 @@
 // Native icon cache. Repository preference operations are managed by the renderer.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const ids = ['INTJ','ENTJ','INFJ','ENFJ','ISTJ','ESTJ','ISFJ','ESFJ'];
+const ids = require('../src/persona-catalog.json').map(([id]) => id);
 const normalize = id => ids.includes(id) ? id : 'ISTJ';
 function createPersonas({root, app, shell, getWindow, executable = process.execPath, syncLinks = true}) {
   const config = path.join(root, 'appearance.json');

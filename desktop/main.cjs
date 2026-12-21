@@ -267,7 +267,10 @@ app.whenReady().then(async () => {
   });
   await win.loadFile(path.join(__dirname, "../dist/index.html"));
   if(!smoke||petSmoke){
-    petHost=await require('./pet/host.cjs').createPetHost({root,getMain:()=>win,requestExit:requestFullExit,icon:appearanceManager.icon(appearance.persona),testing:petSmoke});
+    petHost=await require('./pet/host.cjs').createPetHost({
+      root, getMain: () => win, requestExit: requestFullExit, testing: petSmoke,
+      initialPersona: appearance.persona, iconForPersona: appearanceManager.icon,
+    });
     await petHost.setBinding(path.basename(profile));
     win.webContents.send('pet-command',{requestId:'initial',command:{type:'refresh'}});
     if(process.argv.includes('--pet-self-test')){

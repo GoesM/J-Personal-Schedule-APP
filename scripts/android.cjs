@@ -51,8 +51,6 @@ run(path.join(tools, "aapt2.exe"), [
   jar,
   "--manifest",
   path.join(build, "AndroidManifest.xml"),
-  "-A",
-  path.join(build, "assets"),
 ]);
 fs.mkdirSync(path.join(build, "classes"), { recursive: true });
 run(path.join(java, "bin/javac.exe"), [
@@ -89,13 +87,27 @@ run(path.join(java, "bin/java.exe"), [
   build,
   ...classes,
 ]);
-// Add dex using bundled PowerShell ZIP support, keeping signing material local.
+// On Windows aapt2 -A can emit backslashes in nested asset paths. Add the
+// WebView assets with explicit ZIP separators so Android's asset URLs match.
 const unsigned = path.join(build, "unsigned.apk");
 fs.copyFileSync(path.join(build, "base.apk"), unsigned);
 run("powershell.exe", [
   "-NoProfile",
   "-Command",
-  `Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::Open('${unsigned.replaceAll("'", "''")}', 'Update'); [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,'${path.join(build, "classes.dex").replaceAll("'", "''")}','classes.dex') | Out-Null; $z.Dispose()`,
+  `$ErrorActionPreference = 'Stop'
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $root = '${build.replaceAll("'", "''")}'
+  $zip = [IO.Compression.ZipFile]::Open((Join-Path $root 'unsigned.apk'), 'Update')
+  try {
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root 'classes.dex'), 'classes.dex') | Out-Null
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'assets') -Recurse -File) {
+      $entry = $file.FullName.Substring($root.Length + 1).Replace('\\', '/')
+      [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $entry) | Out-Null
+    }
+    foreach ($id in '${require("../src/persona-catalog.json").map(([id]) => id).join(" ")}'.Split(' ')) {
+      if (!$zip.GetEntry("assets/personas/$id/icon-256.png")) { throw "Missing WebView icon $id" }
+    }
+  } finally { $zip.Dispose() }`,
 ]);
 const keyDir = path.join(base, "env/signing");
 fs.mkdirSync(keyDir, { recursive: true });

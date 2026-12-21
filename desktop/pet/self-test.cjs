@@ -5,6 +5,16 @@ module.exports=async({win,petHost,root})=>{
   const {pet,panel}=petHost,run=code=>panel.webContents.executeJavaScript(code);
   async function until(fn){for(let i=0;i<160;i++){if(await fn())return;await pause(50);}throw Error('桌宠自检超时');}
   await until(()=>run(`!document.querySelector('#add button').disabled`));
+  await win.webContents.executeJavaScript(`
+    document.getElementById('appearance').click();
+    document.querySelector('input[name=persona][value=INFP]').click();
+    document.getElementById('form').requestSubmit();
+  `);
+  await until(() => pet.webContents.executeJavaScript(`
+    document.querySelector('j-pet').shadowRoot.querySelector('svg')
+      .getAttribute('aria-label').startsWith('INFP ')
+  `));
+  await until(()=>run(`!document.querySelector('#add button').disabled`));
   await run(`window.petHost.call('command',{type:'add',tab:'today',title:'桌宠独立自检'})`);
   await until(()=>run(`document.body.textContent.includes('桌宠独立自检')`));
   assert.equal(await pet.webContents.executeJavaScript(`document.querySelector('j-pet').getAttribute('state')`),'added');
@@ -21,5 +31,5 @@ module.exports=async({win,petHost,root})=>{
   const p=panel.getBounds();assert(p.x>=after.x+after.width||p.x+p.width<=after.x||p.y>=after.y+after.height||p.y+p.height<=after.y);
   win.close();await pause(150);assert(!win.isDestroyed());
   await run(`window.petHost.call('command',{type:'add',tab:'today',title:'隐藏主界面仍可保存'})`);
-  return {passed:true,platform:process.platform,temporaryProfile:root,checks:['local writes','completion','added animation','celebration','longtodo','drag animation','drag stop','no roaming','popup separation','hide main']};
+  return {passed:true,platform:process.platform,temporaryProfile:root,checks:['INFP live switch','local writes','completion','added animation','celebration','longtodo','drag animation','drag stop','no roaming','popup separation','hide main']};
 };

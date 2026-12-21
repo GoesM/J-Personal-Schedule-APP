@@ -1,7 +1,7 @@
 const {BrowserWindow,ipcMain,screen,Menu,Tray,nativeImage}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {clampRect,placePanel}=require('./geometry.cjs'),{candidate}=require('./reminders.cjs');
-async function createPetHost({root,getMain,requestExit,icon,testing=false}){
+async function createPetHost({root,getMain,requestExit,initialPersona,iconForPersona,testing=false}){
   const configPath=path.join(root,'desktop-pet.json');
   let settings={enabled:true,size:192,reminders:true,resting:false},snapshot=null,drag=null,panelOpen=false,pinned=false,notice=null,layout=null;
   let panelSize={width:340,height:440},tray=null,closed=false,lastHit=null,reminderBinding='offline',seen={},feedbackTimer,noticeTimer,bindingReady=false;
@@ -30,7 +30,9 @@ async function createPetHost({root,getMain,requestExit,icon,testing=false}){
     {type:'separator'},{label:'完全退出',click:()=>{showMain();requestExit();}}
   ]);}
   function refreshMenu(){if(tray)tray.setContextMenu(menu());}
-  if(!testing){try{tray=new Tray(nativeImage.createFromPath(icon).resize({width:20,height:20}));tray.setToolTip('J人日程APP');tray.on('double-click',showMain);refreshMenu();}catch(e){console.error('PET_TRAY',e.message);}}
+  const trayImage = id => nativeImage.createFromPath(iconForPersona(id)).resize({width:20,height:20});
+  let trayPersona = initialPersona;
+  if(!testing){try{tray=new Tray(trayImage(trayPersona));tray.setToolTip('J人日程APP');tray.on('double-click',showMain);refreshMenu();}catch(e){console.error('PET_TRAY',e.message);}}
   function workArea(){return screen.getDisplayMatching(pet.getBounds()).workArea;}
   function relocate(){
     if(!panelOpen||drag)return false;
@@ -115,7 +117,15 @@ async function createPetHost({root,getMain,requestExit,icon,testing=false}){
   if(settings.enabled&&!testing)pet.showInactive();
   return {
     toggle,showMain,get enabled(){return settings.enabled;},pet,panel,
-    publish(value){snapshot=value;send(pet,'snapshot',snapshot);send(panel,'snapshot',snapshot);},effect,setBinding,
+    publish(value) {
+      snapshot = value;
+      send(pet, 'snapshot', snapshot);
+      send(panel, 'snapshot', snapshot);
+      if (tray && value?.persona && value.persona !== trayPersona) {
+        tray.setImage(trayImage(value.persona));
+        trayPersona = value.persona;
+      }
+    },effect,setBinding,
     reply({requestId,error}){const p=pending.get(requestId);if(!p)return;clearTimeout(p.timer);pending.delete(requestId);error?p.reject(Error(error)):p.resolve({ok:true});},
     ...(testing?{testCursor:point=>{testCursor=point;},startDrag,endDrag,showPanel}:{}),
     async dispose(){closed=true;clearInterval(dragTick);clearInterval(hitTimer);clearInterval(reminderTimer);clearTimeout(feedbackTimer);clearTimeout(noticeTimer);ipcMain.removeHandler('pet:call');for(const n of ['display-added','display-removed','display-metrics-changed'])screen.removeListener(n,recover);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('程序已退出'));}pet.destroy();panel.destroy();tray?.destroy();await writes;},
