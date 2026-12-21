@@ -16,6 +16,12 @@
 
 </div>
 
+## v2.0.1 · Android 单日安排与快捷清单
+
+[Android v2.0.1](https://github.com/GoesM/J-Personal-Schedule-APP/releases/download/v2.0.1/J-Personal-Schedule-2.0.1-Android.apk) · [Windows v2.0.0](https://github.com/GoesM/J-Personal-Schedule-APP/releases/download/v2.0.0/J-Personal-Schedule-2.0.0-win.zip) · [Linux v2.0.0](https://github.com/GoesM/J-Personal-Schedule-APP/releases/download/v2.0.0/J-Personal-Schedule-2.0.0-linux-x64.tar.gz)
+
+Android 的每日安排与长期 TODO 可从底部切换。日程和当日 TODO 在同一页连续滚动，卡片会随文字和子项展开。点开常驻通知即可查看彩色清单、切换分组和勾选事项。[本次更新说明](https://github.com/GoesM/J-Personal-Schedule-APP/releases/tag/v2.0.1)
+
 ## v2.0.0 · 私人云同步
 
 打开「云端同步设置」，粘贴管理员提供的 HTTPS 服务地址和本设备的授权码，再点「连接并同步」。首次配对时可选择合并本机已有日程。未配对的设备可继续离线使用。[使用教程](docs/USAGE.md) · [部署自己的服务](server/README.md)

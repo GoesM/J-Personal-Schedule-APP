@@ -17,6 +17,7 @@ import { syncQueue } from "./update-sync-queue.mjs";
 import { pairingFields, pastedPair, cloudAddress } from "./update-pairing.mjs";
 import { createExitController } from "./exit.mjs";
 import { installSidebarWidth } from "./sidebar-width.mjs";
+import { installAndroidPlanner } from "./android-planner.mjs";
 import { completeGroup, toggleBranch, orderedChildren } from './children.mjs';
 import { childEditor } from './child-editor.mjs';
 import { petSnapshot, executePetCommand } from './pet-model.mjs';
@@ -39,8 +40,11 @@ import {
   sidebarSummary,
 } from "./planner-view.mjs";
 const $ = (id) => document.getElementById(id);
-installSidebarWidth(document.querySelector('.planner-layout'),$('long-width-grip'),$('long-pane'));
+const phone = window.AndroidNative ? installAndroidPlanner() : null;
+const appVersion = (phone && window.native.version) || manifest.version;
+if (!phone) installSidebarWidth(document.querySelector('.planner-layout'),$('long-width-grip'),$('long-pane'));
 function focusToday() {
+  if (phone) return;
   const day = document.querySelector(".date-choice.selected");
   if (day)
     day.parentElement.scrollLeft = Math.max(
@@ -124,7 +128,7 @@ function persistOrder(record, path, ids) {
     render();
     status("子项顺序已保存到本机");
     return updated;
-  }).finally(()=>pendingActions--);
+  }).finally(finishAction);
 }
 document.addEventListener("order-children", async event => {
   const {record,path,ids}=event.detail;
@@ -252,7 +256,7 @@ function editor(
               status('删除失败：' + error.message);
               accept.disabled = cancel.disabled = false;
               cancel.focus();
-            } finally { pendingActions--; }
+            } finally { finishAction(); }
           };
           panel.append(cancel, accept);
           actions.append(panel);
@@ -283,7 +287,7 @@ function editor(
   }
   updateType();
 }
-const currentView = () =>
+const currentView = () => phone ? "agenda" :
   viewPreference === "auto"
     ? window.innerWidth < 760
       ? "agenda"
@@ -294,7 +298,8 @@ function closeMenu() {
   $("menu").setAttribute("aria-expanded", "false");
 }
 function render() {
-  publishPanel();
+  phone?.rememberScroll();
+  if (!locked && !pendingActions) publishPanel();
   petConnection.publish();
   renderedDay = localDate();
   const all = records(),
@@ -304,7 +309,7 @@ function render() {
   document.body.dataset.page = page;
   $("center").value = selected;
   $("period-title").textContent =
-    window.innerWidth < 760 && page === "long"
+    (phone || window.innerWidth < 760) && page === "long"
       ? "长期 TODO"
       : Number(selected.slice(0, 4)) +
         "年 " +
@@ -312,7 +317,7 @@ function render() {
         "月";
   $("conflicts").textContent =
     "版本冲突 (" + all.filter((r) => r.conflict).length + ")";
-  for (const v of ["week", "agenda"])
+  if (!phone) for (const v of ["week", "agenda"])
     $("view-" + v).setAttribute("aria-pressed", String(view === v));
   $("prev").setAttribute("aria-label", view === "agenda" ? "前一天" : "上一周");
   $("next").setAttribute("aria-label", view === "agenda" ? "后一天" : "下一周");
@@ -327,7 +332,7 @@ function render() {
     focusToday();
   };
   $("date-nav").replaceChildren(
-    dateStrip(
+    phone ? phone.dateRail(selected, onSelect, visible) : dateStrip(
       view === "week" ? selected : center,
       selected,
       onSelect,
@@ -367,12 +372,12 @@ function render() {
       } catch (e) {
         status(e.message);
       } finally {
-        pendingActions--;
+        finishAction();
       }
     },
   };
   $("calendar").replaceChildren(
-    view === "agenda" ? agenda(options) : overview(options),
+    phone ? phone.day(options) : view === "agenda" ? agenda(options) : overview(options),
   );
   const longItems = all.filter((r) => r.item.kind === "longtodo");
   $("long-badge").textContent = String(
@@ -393,6 +398,7 @@ function render() {
       },
     }),
   );
+  phone?.layoutCards(items, longItems);
   if (query) {
     const results = visible
       .filter((r) => JSON.stringify(r.item).toLowerCase().includes(query))
@@ -413,6 +419,7 @@ function render() {
       panel.append(text("p", "仅显示前100条，请缩小搜索范围"));
     $("calendar").prepend(panel);
   }
+  phone?.restoreScroll({ page, selected, query });
   focusToday();
 }
 $("form").onsubmit = async (e) => {
@@ -476,11 +483,12 @@ $("form").onsubmit = async (e) => {
     }
   } finally {
     $("form").inert = false;
-    pendingActions--;
+    finishAction();
   }
 };
 $("dialog").addEventListener("cancel", event => { if ($("form").inert) event.preventDefault(); });
 $("dialog").addEventListener("close", () => {
+  if (phone && !panelBusy()) publishPanel();
   const code = $("fields").querySelector('[name="code"]');
   if (code && !$("dialog").open) code.value = '';
 });
@@ -491,10 +499,11 @@ $("form").addEventListener("invalid", event => {
 $("form").addEventListener("input", () => { $("form-error").hidden = true; });
 $("cancel").onclick = () => $("dialog").close();
 $("add").onclick = () =>
-  page === "long" && window.innerWidth < 760
+  page === "long" && (phone || window.innerWidth < 760)
     ? editor({ title: "", kind: "longtodo", ddl: "", notes: "" })
     : editor();
 $("today").onclick = () => {
+  if (phone) $("calendar").scrollTop = 0;
   center = selected = localDate();
   render();
   focusToday();
@@ -530,7 +539,7 @@ $("search-toggle").onclick = () => {
     render();
   }
 };
-for (const view of ["week", "agenda"])
+if (!phone) for (const view of ["week", "agenda"])
   $("view-" + view).onclick = () => {
     viewPreference = view;
     render();
@@ -538,6 +547,7 @@ for (const view of ["week", "agenda"])
   };
 for (const p of ["daily", "long"])
   $("page-" + p).onclick = () => {
+    if (phone && page === p) $(p === "long" ? "long-pane" : "calendar").scrollTop = 0;
     page = p;
     render();
   };
@@ -572,7 +582,7 @@ function action(label, fn) {
   button.onclick = fn;
   return button;
 }
-const releases = releaseChecker({ installed: manifest.version, latest: () => call('latestRelease'), storage: localStorage });
+const releases = releaseChecker({ installed: appVersion, latest: () => call('latestRelease'), storage: localStorage });
 let announcedTag = '';
 function displayUpdate(tag) {
   announcedTag = tag;
@@ -598,7 +608,7 @@ async function checkVersion(manual = false) {
   try {
     const tag = await releases.check(manual);
     displayUpdate(tag);
-    if (manual) updateStatus(tag ? '有新版可下载' : '已是最新版 v' + manifest.version);
+    if (manual) updateStatus(tag ? '有新版可下载' : '已是最新版 v' + appVersion);
   } catch {
     if (manual) updateStatus('暂时无法检查版本，请检查网络后重试');
   }
@@ -648,7 +658,7 @@ $("settings").onclick = () => {
     ? '切换服务时，勾选后会把当前记录加入新服务。原服务的数据保存在原配置中。'
     : '首次配对会把旧版或离线保存的日程、TODO 和形象合并到云端。取消勾选可仅载入云端日程，原有记录仍保存在本机。'));
   const about = text('section', '', 'settings-version');
-  const hint = text('span', '当前版本 v' + manifest.version);
+  const hint = text('span', '当前版本 v' + appVersion);
   hint.id = 'settings-version-status';
   hint.setAttribute('role', 'status');
   about.append(hint, action('检查应用更新', () => checkVersion(true)));
@@ -709,6 +719,7 @@ async function sync(push = true, throwOnFailure = false, silent = false) {
     if (throwOnFailure) throw e;
   } finally {
     locked = false;
+    publishPanel();
     petConnection.publish();
     $("sync").disabled = false;
     $("sync-overlay").hidden = true;
@@ -717,6 +728,12 @@ async function sync(push = true, throwOnFailure = false, silent = false) {
 }
 function panelBusy() {
   return !initialized || locked || !!pendingActions || hasActiveWrites() || $("dialog").open || document.body.inert;
+}
+// A render done during a write still owns its lock. Publish after releasing
+// it so that the Android checklist never stays disabled after the write.
+function finishAction() {
+  pendingActions--;
+  if (phone && !pendingActions) publishPanel();
 }
 const backgroundSync = syncQueue({
   enabled: () => settings.mode === 'cloud',
@@ -863,7 +880,7 @@ $("import").onchange = async (e) => {
   } catch (err) {
     status(err.message);
   } finally {
-    pendingActions--;
+    finishAction();
     e.target.value = "";
   }
 };
@@ -902,7 +919,7 @@ async function list(type) {
           $("dialog").close();
           render();
         } catch (error) { status(error.message); }
-        finally { pendingActions--; }
+        finally { finishAction(); }
       };
       row.append(b);
     }
@@ -914,9 +931,11 @@ $("help").onclick = () => {
   dialog("操作指南", "help");
   $("form").querySelector("button[type=submit]").hidden = true;
   for (const p of [
-    "桌面左侧展示每日安排，右侧为长期TODO。手机在“每日安排”和“长期TODO”两个页面间切换。日期视图仅保留七日与单日，箭头分别移动一周或一天。七日日期导航与时间表使用相同的列宽和滚动区域。",
+    phone ? "底部切换每日安排与长期 TODO，再点当前页可回到顶部。点年月选择日期，点左右箭头前后移动一天，点今天可回到当天。" :
+      "桌面左侧展示每日安排，右侧为长期TODO。手机在“每日安排”和“长期TODO”两个页面间切换。日期视图仅保留七日与单日，箭头分别移动一周或一天。七日日期导航与时间表使用相同的列宽和滚动区域。",
     "长期 TODO 可填写截止日期和备注。有截止日期的事项按到期顺序展示，其余事项单列。已完成事项折叠显示最近七天，更早的记录按月保存，可随备份导出。点击正文可以编辑，点击方框可以切换完成状态。",
-    "上方为有时间范围的日程，下方为只有日期的TODO。每个日期的“＋日程”和“＋TODO”分别创建对应类型；表单内也可切换。日程必须填写开始与结束时间；TODO没有时间输入框。双击日程空白区域也可新增日程。",
+    phone ? "向上滑动可以从当天日程继续浏览当日 TODO。日程按开始时间排列，卡片随内容展开。点“＋日程”添加有时间范围的安排，点“＋TODO”添加只指定日期的事项。" :
+      "上方为有时间范围的日程，下方为只有日期的TODO。每个日期的“＋日程”和“＋TODO”分别创建对应类型；表单内也可切换。日程必须填写开始与结束时间；TODO没有时间输入框。双击日程空白区域也可新增日程。",
     "已完成的日程和TODO一律浅绿（包括当天及提前完成）。未完成日程按本地日期与结束时间判断，结束时间已到则浅灰；无时间TODO在日期过去后浅灰。其余普通浅黄、重要浅红。不再单独给课程染色。启动、每分钟及切回应用时刷新颜色；日程和TODO前的方框都可直接勾选。",
     "在编辑事项中展开子项，可添加子日程和子 TODO。日期可跟随父项，也可单独指定。所有子项完成后父项自动完成，勾选或取消父项会一起更新子项。",
     "安卓通知栏可以打开今日和长期清单。允许通知后返回桌面，设备会在后台定期检查云端更新。可在通知清单设置关闭，或点退出程序结束。",
@@ -952,7 +971,7 @@ $("help").onclick = () => {
       days: document.querySelectorAll(".date-choice").length,
       items: records().length,
     });
-    if (settings.mode !== 'cloud') status("本地模式 · 在设置中配对此设备，即可同步已有日程");
+    if (settings.mode !== 'cloud') status(phone ? "本地模式 · 可在设置中配对" : "本地模式 · 在设置中配对此设备，即可同步已有日程");
   } catch (e) {
     status(e.message);
   } finally {

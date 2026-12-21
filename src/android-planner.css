@@ -1,0 +1,245 @@
+/* Linked by scripts/android.cjs only. Wide phones and tablets use the same two pages. */
+body.android-ui {
+  --teal: #116b5c;
+  --ink: #1b3734;
+  --muted: #637970;
+  --paper: #f6f9f7;
+  --mint: #e2f5ee;
+  --gutter: clamp(13px, 4vw, 24px);
+  display: block;
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-tap-highlight-color: #116b5c16;
+}
+.android-ui .workspace { height: 100%; padding: 0; gap: 0; }
+.android-ui .phone-icon {
+  width: 21px; height: 21px; flex: none; fill: none;
+  stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.85;
+}
+.android-ui .workspace .topbar {
+  display: flex; flex: none; align-items: center; gap: 4px;
+  padding: 12px 8px 8px var(--gutter); background: white; border: 0;
+}
+.android-ui .page-title { min-width: 0; }
+.phone-month { position: relative; display: inline-flex; gap: 5px; align-items: center; }
+.android-ui .topbar h2 { font-size: 21px; font-weight: 700; line-height: 1.4; margin: 0; }
+.android-ui .phone-month .phone-icon { color: var(--teal); width: 15px; }
+.android-ui .phone-month #center {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 42px;
+  margin: 0; padding: 0; opacity: 0; border: none;
+}
+.android-ui .topbar #status {
+  font-size: 11px; line-height: 1.5; color: var(--muted); margin-top: 1px; min-height: 1.5em;
+}
+.android-ui .header-actions { flex: none; display: flex; gap: 0; }
+.android-ui .topbar .header-actions button,
+.android-ui .topbar #menu {
+  display: grid; place-items: center; width: 42px; height: 44px; min-height: 0;
+  border: 0; padding: 0; background: transparent; color: #29554e;
+}
+.android-ui .topbar .header-actions #today {
+  height: 34px; width: 50px; margin-right: 4px; font-size: 14px; font-weight: 600;
+  color: var(--teal); background: var(--mint); border-radius: 11px;
+}
+.android-ui .header-actions button[aria-expanded="true"] { background: var(--mint); }
+.android-ui .global-search { flex: none; background: white; padding: 4px var(--gutter) 10px; }
+.android-ui .global-search #search { background: var(--paper); font-size: 15px; height: 42px; }
+.android-ui .planner-layout { display: flex; flex-direction: column; flex: 1; overflow: hidden; gap: 0; }
+body.android-ui .daily-pane {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  overflow: hidden; padding: 0; scrollbar-gutter: auto;
+}
+body.android-ui #long-pane,
+body.android-ui[data-page=long] :is(.daily-pane, #today, .phone-month .phone-icon, #center) { display: none; }
+body.android-ui[data-page=long] #long-pane { display: block; }
+body.android-ui[data-page=long] .topbar { border-bottom: 1px solid var(--line); }
+
+/* Navigation remains visible while the day's list moves as one. */
+body.android-ui #date-nav {
+  display: grid; grid-template-columns: min(10vw, 44px) repeat(5, minmax(0, 1fr)) min(10vw, 44px);
+  gap: 3px; margin: 0; padding: 3px 5px 10px; align-items: center;
+  background: white; border-bottom: 1px solid #e1ebe6;
+}
+.android-ui #date-nav button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; min-width: 0; min-height: 44px; padding: 0; border: 0;
+  background: transparent; color: var(--muted);
+}
+.android-ui #date-nav .phone-date {
+  justify-self: center; max-width: 70px; gap: 2px; padding: 6px 0;
+  font-size: 12px; line-height: 1.3; border-radius: 15px;
+}
+.phone-date strong { color: var(--ink); font-size: 18px; font-weight: 600; }
+.phone-date::after { content: ""; width: 4px; height: 4px; border-radius: 50%; }
+.phone-date.has-items::after { background: #46a18b; }
+.android-ui #date-nav .is-today { color: var(--teal); background: var(--mint); }
+.android-ui #date-nav [aria-pressed=true] {
+  background: var(--teal); color: white; box-shadow: 0 3px 7px #116b5c22;
+}
+.phone-date[aria-pressed=true] strong { color: white; }
+.phone-date.has-items[aria-pressed=true]::after { background: #c0f5d9; }
+body.android-ui #calendar, body.android-ui #long-pane {
+  flex: 1; min-height: 0; min-width: 0; width: 100%;
+  margin: 0; padding: 0 var(--gutter) 24px; border: 0;
+  overflow: hidden auto; overscroll-behavior-y: contain; scrollbar-gutter: auto;
+}
+body.android-ui #calendar { display: block; }
+body.android-ui[data-view=agenda] #calendar > .search-panel {
+  max-height: none; overflow: visible; margin-top: 12px; gap: 6px; padding: 12px;
+}
+.android-ui .search-panel button {
+  width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.phone-agenda, .android-ui .long-list, .android-ui .search-panel {
+  max-width: 820px; margin: 0 auto;
+}
+.phone-agenda section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 13px; }
+.phone-agenda section + section { padding-top: 20px; }
+.phone-heading { display: flex; align-items: center; gap: 8px; color: var(--teal); }
+.phone-heading h3 { font-size: 17px; color: var(--ink); font-weight: 650; margin: 0; }
+.phone-progress {
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  padding: 3px 8px; border-radius: 12px; background: #e6efeb; color: #3b6a61;
+}
+.android-ui .phone-heading button {
+  display: flex; align-items: center; justify-content: center; gap: 3px; width: auto;
+  margin: 0 0 0 auto; padding: 0 10px; min-height: 36px;
+  background: #fff; color: var(--teal); font-size: 13px; font-weight: 600;
+  border: 1px solid #d5e6df; border-radius: 12px;
+}
+.android-ui .phone-heading button svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.phone-empty, .android-ui .long-empty {
+  width: 100%; padding: 21px 12px; margin: 0; text-align: center;
+  font-size: 14px; color: var(--muted); border-radius: 15px; border: 1px dashed #ceded6; background: #ffffffc9;
+}
+.phone-event { display: grid; align-items: stretch; grid-template-columns: 64px minmax(0, 1fr); }
+.phone-event .event-time {
+  position: relative; display: flex; flex-direction: column; gap: 3px; opacity: 1; padding-top: 10px;
+  font-size: 12px; color: var(--muted); line-height: 1.35;
+}
+.phone-event time:first-child { font-size: 14px; font-weight: 700; color: #254f47; }
+.phone-event .event-time::before {
+  content: ""; position: absolute; right: 10px; top: 15px; width: 6px; height: 6px;
+  border-radius: 50%; background: white; border: 2px solid #50a58d;
+}
+.phone-event:not(:last-child) .event-time::after {
+  content: ""; position: absolute; right: 14px; top: 29px; bottom: -21px;
+  width: 2px; background: #d6e6de;
+}
+
+/* Card height is the text plus padding, independent of duration or saved desktop sizes. */
+.android-ui .workspace :is(.event, .todo, .long-card) {
+  display: flex; flex-direction: row; align-items: flex-start; gap: 10px;
+  padding: 14px 13px; margin: 0; min-width: 0; height: auto; overflow: visible;
+  border: 1px solid #2b413307; border-radius: 16px; box-shadow: none; color: var(--ink);
+}
+.android-ui .workspace .future { background: #fff2c8 !important; }
+.android-ui .workspace .important { background: #ffdfd9 !important; }
+.android-ui .workspace .past { background: #e8edee !important; }
+.android-ui .workspace .done { background: #ddf3e5 !important; }
+.android-ui .workspace .check-toggle {
+  position: relative; inset: auto; flex: none; display: grid; place-items: center;
+  margin: 1px 0 0; padding: 0; width: 22px; height: 22px; min-height: 0;
+  border: 1.5px solid #365b5159; border-radius: 7px; background: #ffffffb0; font-size: 15px;
+}
+.android-ui .workspace .check-toggle::after { content: ""; position: absolute; inset: -10px; }
+.android-ui .workspace .check-toggle[aria-pressed=true] { background: var(--teal); color: white; border-color: transparent; }
+.android-ui .workspace .tree-card-content { min-width: 0; height: auto; overflow: visible; }
+.android-ui .workspace :is(.event-body, .todo-body, .long-card-body) {
+  flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 5px;
+  height: auto; min-width: 0; min-height: 0; padding: 0; margin: 0; border: 0; overflow: visible;
+  text-align: left; white-space: normal; background: transparent;
+}
+.android-ui .workspace :is(.event-body, .todo-body, .long-card-body) strong {
+  display: block; font-size: 16px; line-height: 1.5; font-weight: 600; white-space: pre-wrap;
+  overflow-wrap: anywhere; -webkit-line-clamp: unset; overflow: visible;
+}
+.android-ui .workspace .completed strong { opacity: 1; color: #507063; text-decoration: line-through; }
+.android-ui .workspace :is(.event-location, .card-note, .node-meta) {
+  display: block; color: #475d58; line-height: 1.6; font-size: 14px; opacity: 1;
+  max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; -webkit-line-clamp: unset;
+}
+.android-ui .workspace .event-location { display: flex; gap: 4px; align-items: flex-start; font-size: 13px; }
+.android-ui .event-location .phone-icon { width: 15px; height: 15px; margin-top: 3px; }
+.android-ui .priority-mark { color: #ad443d; font-weight: bold; font-size: 15px; opacity: 1; }
+.android-ui .workspace .task-branch > summary {
+  padding: 8px 0 4px; font-size: 14px; font-weight: 500; list-style: none;
+}
+.android-ui .workspace .task-branch > summary::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 9px 2px 3px;
+  border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg);
+}
+.android-ui .workspace .task-branch[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.android-ui .workspace .task-node {
+  padding: 5px 3px 5px 8px; border-left: 2px solid #196e5b45; border-radius: 8px;
+}
+.android-ui .workspace .node-line { align-items: flex-start; gap: 7px; }
+.android-ui .workspace .node-line input { width: 18px; height: 18px; margin-top: 8px; accent-color: var(--teal); }
+.android-ui .workspace .node-title { font-size: 14px; line-height: 1.5; padding: 6px 0; }
+.android-ui .workspace .node-meta { font-size: 13px; }
+.android-ui .task-node .task-node .task-node { padding-left: 3px; padding-right: 0; }
+
+/* The bottom create action follows the page, so the long list needs no duplicate header. */
+.android-ui .long-list > :is(.long-heading, .add-long) { display: none; }
+.android-ui .long-list { padding-top: 20px; }
+.android-ui .long-group { margin-bottom: 22px; }
+.android-ui .long-group h3 {
+  display: flex; gap: 8px; align-items: center;
+  font-size: 17px; font-weight: 650; letter-spacing: 0; color: var(--ink); margin-bottom: 12px;
+}
+.android-ui .long-group h3 .phone-icon { color: var(--teal); }
+.android-ui .long-card + .long-card { margin-top: 10px; }
+.android-ui .long-meta { font-size: 12px; color: #536762; gap: 10px; margin-top: 3px; }
+.android-ui .long-completed > summary { padding: 12px 0; color: var(--teal); font-size: 15px; }
+.android-ui .long-footnote { font-size: 12px; color: var(--muted); }
+.android-ui .workspace .mobile-pages {
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 9px; align-items: center;
+  flex: none; padding: 9px 12px calc(9px + env(safe-area-inset-bottom));
+  border-radius: 0; border-top: 1px solid var(--line); background: white;
+}
+.android-ui .mobile-pages button {
+  display: flex; gap: 6px; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0; border-radius: 15px; border: none; background: transparent;
+  font-size: 14px; font-weight: 550; color: #627771; white-space: nowrap;
+}
+.android-ui .mobile-pages button[aria-pressed=true] { background: var(--mint); color: var(--teal); box-shadow: none; }
+.android-ui .mobile-pages #add {
+  position: static; width: 48px; height: 48px; border-radius: 50%; background: var(--teal);
+  box-shadow: 0 4px 9px #1265522b; color: white;
+}
+.android-ui #add svg { width: 26px; height: 26px; }
+.android-ui #long-badge {
+  margin: 0; padding: 1px 5px; min-width: 18px; font-size: 11px; color: var(--teal);
+  line-height: 16px; border-radius: 10px; background: #116b5c15;
+}
+.android-ui .sidebar {
+  display: none; position: fixed; inset: 0 0 0 auto; z-index: 30; overflow: auto;
+  width: min(320px, 91vw); padding: 24px 20px; border: 0; box-shadow: -10px 0 50px #17312c22;
+}
+.android-ui.menu-open .sidebar { display: flex; }
+.android-ui.menu-open #menu-backdrop {
+  display: block; position: fixed; inset: 0; z-index: 29; border: 0; border-radius: 0; background: #17312c55;
+}
+.android-ui .sidebar #menu-close {
+  display: block; margin-left: auto; border: 0; font-size: 23px; padding: 4px; background: transparent;
+}
+@media (max-width: 365px) {
+  .android-ui .topbar h2 { font-size: 18px; }
+  .android-ui .topbar .header-actions button { width: 37px; }
+  .android-ui .topbar .header-actions #today { width: 43px; margin-right: 0; }
+  .android-ui .mobile-pages button { font-size: 13px; gap: 3px; }
+  .android-ui .workspace .mobile-pages { gap: 5px; padding-inline: 6px; }
+  .android-ui .workspace :is(.event, .todo, .long-card) { gap: 8px; padding-inline: 10px; }
+}
+@media (max-height: 500px) {
+  .android-ui .workspace .topbar { padding-block: 2px; }
+  .android-ui .topbar h2 { font-size: 18px; }
+  .android-ui .topbar #status { margin: 0; font-size: 10px; }
+  body.android-ui #date-nav { padding-block: 2px 5px; }
+  .android-ui #date-nav .phone-date { flex-direction: row; gap: 4px; border-radius: 12px; }
+  .android-ui .workspace .mobile-pages { padding-block: 4px; }
+  .android-ui .mobile-pages #add { width: 40px; height: 40px; min-height: 40px; }
+}
+@media (max-height: 350px) {
+  body.android-ui.search-open #date-nav { display: none; }
+}

@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
     // Own system-bar/cutout insets: Android 15 enforces edge-to-edge for target 35.
     // Applying padding to the native container keeps the WebView and its dialogs safe.
     FrameLayout container = new FrameLayout(this);
-    container.setBackgroundColor(Color.rgb(245, 247, 247));
+    container.setBackgroundColor(Color.WHITE);
     container.addView(web, new FrameLayout.LayoutParams(-1, -1));
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
@@ -151,8 +151,8 @@ public class MainActivity extends Activity {
     getWindow().setSoftInputMode(
       WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
     );
-    getWindow().setStatusBarColor(Color.rgb(245, 247, 247));
-    getWindow().setNavigationBarColor(Color.rgb(245, 247, 247));
+    getWindow().setStatusBarColor(Color.WHITE);
+    getWindow().setNavigationBarColor(Color.WHITE);
     web.getSettings().setJavaScriptEnabled(true);
     web.getSettings().setDomStorageEnabled(true);
     web.getSettings().setUseWideViewPort(true);
@@ -526,7 +526,7 @@ public class MainActivity extends Activity {
 
   public void onBackPressed() {
     web.evaluateJavascript(
-      "(function(){const d=document.getElementById('dialog');if(d&&d.open){d.close();return true;}if(document.body.classList.contains('menu-open')){document.body.classList.remove('menu-open');document.getElementById('menu').setAttribute('aria-expanded','false');return true;}return false;})()",
+      "(function(){const d=document.getElementById('dialog');if(d&&d.open){d.close();return true;}if(document.body.classList.contains('menu-open')){document.getElementById('menu-close').click();return true;}if(document.body.classList.contains('search-open')){document.getElementById('search-toggle').click();return true;}return false;})()",
       value -> {
         if (!"true".equals(value) && ready) {
           if(PanelService.active!=null) moveTaskToBack(true);

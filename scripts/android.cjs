@@ -26,6 +26,8 @@ function run(exe, args) {
 }
 fs.mkdirSync(path.join(build, "assets"), { recursive: true });
 require('./copy-tree.cjs')('dist', path.join(build, 'assets'));
+fs.appendFileSync(path.join(build, 'assets/style.css'), '\n' + fs.readFileSync('src/android-planner.css', 'utf8'));
+const androidVersion = fs.readFileSync("android/AndroidManifest.xml", "utf8").match(/android:versionName="([^"]+)"/)[1];
 require('./persona-resources.cjs')(path.join(build, 'res'));
 run(path.join(tools, 'aapt2.exe'), ['compile', '--dir', path.join(build, 'res'), '-o', path.join(build, 'resources.zip')]);
 const html = path.join(build, "assets/index.html");
@@ -40,7 +42,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(build, "assets/bridge.js"),
-  `const pending=new Map();let seq=0;window.native={invoke:(method,args)=>new Promise((resolve,reject)=>{const id=String(++seq);pending.set(id,{resolve,reject});AndroidNative.invoke(id,method,JSON.stringify(args));})};window.nativeResult=(id,error,value)=>{const p=pending.get(id);if(!p)return;pending.delete(id);if(error){const e=new Error(error);if(error.includes('ENOENT'))e.code='ENOENT';p.reject(e);}else p.resolve(value);};`,
+  `const pending=new Map();let seq=0;window.native={version:${JSON.stringify(androidVersion)},invoke:(method,args)=>new Promise((resolve,reject)=>{const id=String(++seq);pending.set(id,{resolve,reject});AndroidNative.invoke(id,method,JSON.stringify(args));})};window.nativeResult=(id,error,value)=>{const p=pending.get(id);if(!p)return;pending.delete(id);if(error){const e=new Error(error);if(error.includes('ENOENT'))e.code='ENOENT';p.reject(e);}else p.resolve(value);};`,
 );
 run(path.join(tools, "aapt2.exe"), [
   "link",
@@ -138,7 +140,8 @@ if (!fs.existsSync(key)) {
 }
 const aligned = path.join(build, "aligned.apk");
 run(path.join(tools, "zipalign.exe"), ["-f", "4", unsigned, aligned]);
-const output = path.join(base, "release/J人日程APP-Android.apk");
+const output = path.join(base, process.argv.includes("--staging") ? "env/android-build" : "release", "J人日程APP-Android.apk");
+fs.mkdirSync(path.dirname(output), { recursive: true });
 run(path.join(java, "bin/java.exe"), [
   "-jar",
   path.join(tools, "lib/apksigner.jar"),

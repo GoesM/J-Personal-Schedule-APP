@@ -42,11 +42,11 @@ npm start
 
 ## 构建客户端
 
-### 本地 Windows 发行物保留
+### 本地三端发行物保留
 
-每次新版本完成打包和验证后，`release/` 仅保留最新一个版本的 `win-unpacked`，以及最新两个版本的 Windows ZIP（每版一份，放在根目录）。按数字版本号排序，先验收再清理，失败构建不替换已有可用版本。清理优先移入回收站；不要终止用户正在运行的旧程序。
+Android APK、Windows ZIP 和 Linux `.tar.gz` 在 `release/` 中各自只保留最新版和上一版，每版一份。桌面端解压目录只留最新版。Android 替换前先归档当前 APK。新包验收通过后再清理，旧程序被占用时暂缓处理。
 
-同时更新 `release/SHA256.json` 和版本管理表。本规则不涉及个人数据、源码、签名密钥、Android APK 或远端发行记录。后续维护执行细则见项目根目录 `AGENTS.md`。
+运行 `node scripts/manifest.cjs` 更新 `release/SHA256.json`，同步维护 `release/版本管理.md`。清理仅限本地发行物，保留远端发布记录。详细规则见[项目维护约定](../AGENTS.md)。
 
 ### Windows
 
@@ -64,6 +64,10 @@ npx electron-builder --win dir zip --config.directories.output=release/windows-d
 不要终止用户正在使用的程序或清除用户数据来解决输出目录占用。当前没有可信发布者 Windows 代码签名。
 
 ### Android
+
+Android 原生桥存在时，`src/android-planner.mjs` 安装底部导航并构建单日列表。它复用桌面版的事项、子项和编辑操作，不调用桌面时间轴或分隔条。`src/android-planner.css` 只在 APK 构建时追加。通知与快捷面板分别由 `PanelService.java` 和 `QuickPanel.java` 渲染。Android 客户端展示和检查更新时读取 `AndroidManifest.xml` 中的版本号。
+
+单独验证安卓版本时，先执行 `npm run build` 和 `node scripts/android.cjs --staging`。测试包位于 `env/android-build/`，不会替换当前发行包。验证旧版覆盖安装、长文本、整页滑动、横屏、快捷清单及签名后，按本地保留规则归档与替换。
 
 需要 JDK（可使用 Android Studio 的 JBR）和 Android SDK，平台36.1、build-tools36.1.0。当前最低 API26、target35。脚本使用 aapt2、javac、d8、zipalign、apksigner，不依赖 Gradle。
 
@@ -149,7 +153,7 @@ Windows 发行脚本将 release 快捷方式及桌面副本统一指向 launch-c
 
 ## 1.8.0 桌宠
 
-见 [桌宠模块与使用说明](DESKTOP_PET.md)。桌宠及清单通过主窗口共用本地存储与同步队列；修改共用 `save` 成功事件时必须验证新增、完成、失败和导入不误触发。窗口拖动只响应用户输入。素材唯一维护源为相邻 J人形象设计目录。Linux 构建为 `npm run package:linux`。
+见 [桌宠模块与使用说明](../docs/DESKTOP_PET.md)。桌宠及清单通过主窗口共用本地存储与同步队列；修改共用 `save` 成功事件时必须验证新增、完成、失败和导入不误触发。窗口拖动只响应用户输入。素材唯一维护源为相邻 J人形象设计目录。Linux 构建为 `npm run package:linux`。
 
 
 ## v1.0.9

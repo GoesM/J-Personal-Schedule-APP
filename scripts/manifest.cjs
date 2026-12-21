@@ -2,6 +2,10 @@ const fs = require("fs"),
   path = require("path"),
   crypto = require("crypto");
 const files = fs.readdirSync("release").filter((f) => /\.(zip|apk|tar\.gz)$/.test(f));
+// Android can be released independently of the Electron clients.
+const desktop = require("../package.json").version;
+const android = fs.readFileSync("android/AndroidManifest.xml", "utf8").match(/android:versionName="([^"]+)"/)[1];
+const version = android.localeCompare(desktop, "en", {numeric: true}) > 0 ? android : desktop;
 for (const entry of fs.readdirSync("release", { withFileTypes: true })) {
   if (entry.isDirectory() && /^android-\d+\.\d+(?:\.\d+)?$/.test(entry.name)) {
     for (const file of fs.readdirSync(path.join("release", entry.name))) {
@@ -21,7 +25,8 @@ fs.writeFileSync(
   "release/SHA256.json",
   JSON.stringify(
     {
-      version: require("../package.json").version,
+      version,
+      platformVersions: { android, windows: desktop, linux: desktop },
       generated: new Date().toISOString(),
       files: hashes,
     },

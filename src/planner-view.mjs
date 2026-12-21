@@ -60,7 +60,7 @@ export function dateStrip(anchor, selected, onSelect, items, view = "agenda") {
   }
   return strip;
 }
-function todoCard(r, onEdit, onToggle) {
+export function todoCard(r, onEdit, onToggle) {
   const i = r.item,
     card = element(
       "div",
@@ -86,7 +86,7 @@ function todoCard(r, onEdit, onToggle) {
   if (i.important) card.append(element("span", "!", "priority-mark"));
   return card;
 }
-function eventCard(r, onEdit, onToggle) {
+export function eventCard(r, onEdit, onToggle) {
   const i = r.item,
     card = element(
       "div",
